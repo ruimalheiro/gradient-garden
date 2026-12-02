@@ -105,6 +105,7 @@ from utils import (
     set_seed,
     get_architecture_name
 )
+from contextlib import nullcontext
 
 
 class Trainer:
@@ -1077,28 +1078,33 @@ class Trainer:
         else:
             t0 = time.perf_counter()
 
+        first_step_this_run = self.trainer_state.current_step == self.trainer_state.start_step
+
         for micro_step in range(grad_accum_steps):
-            output = self.task.train_micro_step(self.model, self.train_loader.next_batch(), self.task_assets)
-            tokens_processed_sum += output.tokens_processed
-            n_valid_sum += output.n_valid.to(device=device, dtype=torch.float32)
-            loss_for_backward = output.loss_for_backward
+            first_backward = first_step_this_run and micro_step == 0
+            last_microstep = micro_step == grad_accum_steps - 1
+            defer_sync = ddp and not use_fsdp and not (first_backward or last_microstep)
+            sync_context = self.model.no_sync() if defer_sync else nullcontext()
 
-            console_logs.extend(output.console_logs)
-            accumulate_weighted_metrics(
-                weight=output.n_valid,
-                metrics=output.metrics,
-                metrics_sum_acc=metrics_sum_acc,
-                metrics_weights_acc=metrics_weights_acc,
-                device=device
-            )
+            with sync_context:
+                output = self.task.train_micro_step(self.model, self.train_loader.next_batch(), self.task_assets)
+                tokens_processed_sum += output.tokens_processed
+                n_valid_sum += output.n_valid.to(device=device, dtype=torch.float32)
+                loss_for_backward = output.loss_for_backward
 
-            if ddp and not use_fsdp: # require_backward_grad_sync is not used with FSDP
-                self.model.require_backward_grad_sync = (micro_step == grad_accum_steps - 1)
+                console_logs.extend(output.console_logs)
+                accumulate_weighted_metrics(
+                    weight=output.n_valid,
+                    metrics=output.metrics,
+                    metrics_sum_acc=metrics_sum_acc,
+                    metrics_weights_acc=metrics_weights_acc,
+                    device=device
+                )
 
-            if scaler:
-                scaler.scale(loss_for_backward).backward()
-            else:
-                loss_for_backward.backward()
+                if scaler:
+                    scaler.scale(loss_for_backward).backward()
+                else:
+                    loss_for_backward.backward()
 
         if scaler:
             self.unscale_optimizers(scaler)
