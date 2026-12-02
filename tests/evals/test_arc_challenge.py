@@ -1,0 +1,69 @@
+import pytest
+import torch
+
+from types import SimpleNamespace
+from datasets_preparation.evals import prepare_arc_challenge_dataset as arc
+from evals.multiple_choice import estimate_best_candidate_index_from_logits, load_multiple_choice_eval_file
+
+
+# ARC-Challenge validation item Mercury_7103565.
+ARC_QUESTION = (
+    'High-pressure systems stop air from rising into the colder regions of the '
+    'atmosphere where water can condense. What will most likely result if a '
+    'high-pressure system remains in an area for a long period of time?'
+)
+ARC_CHOICES = ['fog', 'rain', 'drought', 'tornado']
+
+
+@pytest.fixture
+def prepare_arc(tmp_path, monkeypatch, tokenizer):
+    paths = SimpleNamespace(arc_challenge_path=tmp_path, data_filename='data.jsonl')
+    config = SimpleNamespace(
+        paths=SimpleNamespace(evals=paths),
+        tokenizer=SimpleNamespace(checkpoint_path=None, huggingface_tokenizer=True),
+        prompts=SimpleNamespace(system_prompt=''),
+        third_party=SimpleNamespace(hf_token=None),
+    )
+
+    def prepare(answers):
+        row = {
+            'question': ARC_QUESTION,
+            'choices': {'text': answers, 'label': list('ABCD')},
+            'answerKey': 'C',
+        }
+        monkeypatch.setattr(arc, 'init_tokenizer', lambda **kwargs: tokenizer)
+        monkeypatch.setattr(arc, 'load_dataset', lambda *args, **kwargs: [row])
+        arc.prepare_arc_challenge_dataset(config=config, num_proc=1)
+        example, = load_multiple_choice_eval_file(
+            filepath=tmp_path / paths.data_filename,
+            ddp=False,
+            is_master_process=True,
+            pad_token_id=tokenizer.pad_id,
+        )
+        return example
+
+    return prepare
+
+@pytest.mark.parametrize(
+    'answers',
+    [ARC_CHOICES, ['dense fog', 'rain', 'a prolonged drought', 'tornado']],
+    ids=['single-token', 'mixed-length'],
+)
+def test_arc_scores_the_whole_answer(tokenizer, prepare_arc, answers):
+    example = prepare_arc(answers)
+    assert example['label_index'] == 2
+    for i, answer in enumerate(answers):
+        tokens = example['tokens'][i]
+        scored = tokens[example['mask'][i].bool()]
+        expected = f'Question: {ARC_QUESTION}\nAnswer: {answer}'
+        assert tokenizer.decode(tokens.tolist(), skip_special_tokens=True) == expected
+        assert tokenizer.decode(scored.tolist()) == ' ' + answer
+
+def test_arc_logits_favoring_drought_pick_c(tokenizer, prepare_arc):
+    example = prepare_arc(ARC_CHOICES)
+    tokens = example['tokens']
+    drought_id, = tokenizer.encode(' drought')
+    logits = torch.zeros(*tokens.shape, tokenizer.vocab_size)
+    # All four candidates get identical predictions. Only C contains this answer token.
+    logits[:, :, drought_id] = 10.0
+    assert estimate_best_candidate_index_from_logits(tokens, example['mask'], logits) == 2
