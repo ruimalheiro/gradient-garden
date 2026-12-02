@@ -45,14 +45,13 @@ def prepare_arc_challenge_dataset(*, config, num_proc):
         num_choices = len(choices_texts)
         label_index = example['choices']['label'].index(example['answerKey'])
 
-        prompt = f'Question: {question}\nAnswer: '
+        prompt = f'Question: {question}\nAnswer:'
         prompt_tokens = tokenizer.encode(prompt)
 
         tokens_rows = []
         mask_rows = []
         for choice_text in choices_texts:
-            candidate_text = prompt + choice_text
-            candidate_tokens = tokenizer.encode(candidate_text)
+            candidate_tokens = [*prompt_tokens, *tokenizer.encode(f' {choice_text}')]
 
             tokens_rows.append(candidate_tokens)
 
