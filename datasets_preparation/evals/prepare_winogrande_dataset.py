@@ -47,11 +47,13 @@ def prepare_winogrande_dataset(*, config, num_proc):
         mask_rows = []
         for option in options:
             candidate_text = prefix + option + suffix
-            candidate_tokens = tokenizer.encode(candidate_text)
+            option_tokens = tokenizer.encode(option)
+            suffix_tokens = tokenizer.encode(suffix)
+            candidate_tokens = [*prefix_tokens, *option_tokens, *suffix_tokens]
 
             mask_row = torch.cat([
-                torch.zeros(len(prefix_tokens), dtype=torch.long),
-                torch.ones(len(candidate_tokens) - len(prefix_tokens), dtype=torch.long)
+                torch.zeros(len(prefix_tokens) + len(option_tokens), dtype=torch.long),
+                torch.ones(len(suffix_tokens), dtype=torch.long)
             ])
 
             tokens_rows.append(candidate_tokens)
