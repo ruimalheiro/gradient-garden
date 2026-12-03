@@ -46,13 +46,13 @@ def prepare_hellaswag_dataset(*, config, num_proc):
         tokens_rows = []
         mask_rows = []
         for ending in endings:
-            candidate_text = context + ending
-            candidate_tokens = tokenizer.encode(candidate_text)
+            ending_tokens = tokenizer.encode(f' {ending}')
+            candidate_tokens = [*context_tokens, *ending_tokens]
             tokens_rows.append(candidate_tokens)
 
             mask_row = torch.cat([
                 torch.zeros(len(context_tokens), dtype=torch.long),
-                torch.ones(len(candidate_tokens) - len(context_tokens), dtype=torch.long)
+                torch.ones(len(ending_tokens), dtype=torch.long)
             ])
             mask_rows.append(mask_row)
 
