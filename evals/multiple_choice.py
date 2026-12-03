@@ -26,7 +26,7 @@ def load_multiple_choice_eval_file(
             'tokens': tokens,
             'mask': scoring_mask,
             'label_index': label_index,
-            'valid': True
+            'valid': scoring_mask[:, 1:].any().item()
         }
 
     def prepare_dummy_line_fn():
@@ -67,6 +67,9 @@ def estimate_best_candidate_index_from_logits(tokens, mask, logits):
 
     # calculate loss for each candidate completion.
     scored_token_counts = shift_mask.sum(dim=1)
+    if (scored_token_counts == 0).all().item():
+        raise ValueError('No candidate has a predictable target token.')
+
     sum_loss = masked_shift_losses.sum(dim=1)
 
     avg_loss = sum_loss / scored_token_counts.clamp_min(1)
