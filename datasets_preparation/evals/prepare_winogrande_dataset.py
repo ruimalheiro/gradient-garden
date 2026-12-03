@@ -41,18 +41,16 @@ def prepare_winogrande_dataset(*, config, num_proc):
         if sentence.count('_') != 1:
             raise ValueError(f'Expected exactly one blank in sentence, got: {sentence}')
         prefix, suffix = sentence.split('_', 1)
-        prefix_tokens = tokenizer.encode(prefix)
 
         tokens_rows = []
         mask_rows = []
         for option in options:
-            candidate_text = prefix + option + suffix
-            option_tokens = tokenizer.encode(option)
+            prompt_tokens = tokenizer.encode(prefix + option)
             suffix_tokens = tokenizer.encode(suffix)
-            candidate_tokens = [*prefix_tokens, *option_tokens, *suffix_tokens]
+            candidate_tokens = [*prompt_tokens, *suffix_tokens]
 
             mask_row = torch.cat([
-                torch.zeros(len(prefix_tokens) + len(option_tokens), dtype=torch.long),
+                torch.zeros(len(prompt_tokens), dtype=torch.long),
                 torch.ones(len(suffix_tokens), dtype=torch.long)
             ])
 

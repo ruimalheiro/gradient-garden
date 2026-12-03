@@ -29,3 +29,7 @@ def test_winogrande_scores_the_same_suffix_for_both_options(tmp_path, monkeypatc
         scored = tokens[example['mask'][i].bool()]
         assert tokenizer.decode(tokens.tolist(), skip_special_tokens=True) == expected
         assert tokenizer.decode(scored.tolist()) == ' is soft.'
+
+        first_scored = example['mask'][i].nonzero()[0].item()
+        context = expected.removesuffix(' is soft.')
+        assert tokens[:first_scored].tolist() == tokenizer.encode(context)
