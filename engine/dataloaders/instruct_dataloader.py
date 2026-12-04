@@ -4,8 +4,7 @@ import datasets
 import torch.distributed as dist
 
 from torch.utils.data import DataLoader
-from torch.utils.data.distributed import DistributedSampler
-from engine.dataloaders.common import pad_batch_to_multiple_of
+from engine.dataloaders.common import pad_batch_to_multiple_of, ResumableDistributedSampler
 from logger import logger
 
 
@@ -33,7 +32,7 @@ class InstructDataLoader:
         self.total_tokens = None
         self.number_of_cpu_processes = number_of_cpu_processes
         self.ignore_index = ignore_index
-        self.batches_consumed = 0
+        self.samples_consumed = 0
 
         dataset = datasets.load_from_disk(os.path.join(data_root, split))
         logger.info(f'found {len(dataset)} examples for {split}')
@@ -42,7 +41,7 @@ class InstructDataLoader:
 
         assert isinstance(dataset, datasets.Dataset)
 
-        self.sampler = DistributedSampler(
+        self.sampler = ResumableDistributedSampler(
             dataset,
             num_replicas=ddp_world_size,
             rank=ddp_rank,
@@ -118,16 +117,17 @@ class InstructDataLoader:
         except StopIteration:
             self.reset()
             batch = next(self._iterator)
-        self.batches_consumed += 1
+        self.samples_consumed += batch[0].size(0)
         return batch
 
     def reset(self):
-        self.batches_consumed = 0
+        self.samples_consumed = 0
         if hasattr(self.sampler, 'set_epoch'):
             update_epoch = 0
             if hasattr(self.sampler, 'epoch'):
                 update_epoch = self.sampler.epoch + 1
             self.sampler.set_epoch(update_epoch)
+        self.sampler.start_index = 0
         self._iterator = iter(self._dataloader)
 
     def __len__(self):
@@ -161,17 +161,16 @@ class InstructDataLoader:
         return total_tokens
 
     def state_dict(self):
-        return {'epoch': getattr(self.sampler, 'epoch', 0), 'batches_consumed': self.batches_consumed}
+        return {
+            'epoch': getattr(self.sampler, 'epoch', 0),
+            'samples_consumed': self.samples_consumed
+        }
 
     def load_state_dict(self, state):
         if 'epoch' not in state:
             logger.warning('"epoch" not present, starting fresh dataloader (most likely transition from pretraining to SFT).')
             return
-        epoch = state['epoch']
-        self.sampler.set_epoch(epoch)
-        self.sampler.epoch = epoch
-        self.batches_consumed = state.get('batches_consumed', 0)
+        self.sampler.set_epoch(state['epoch'])
+        self.samples_consumed = state.get('samples_consumed', 0)
+        self.sampler.start_index = self.samples_consumed
         self._iterator = iter(self._dataloader)
-
-        for _ in range(self.batches_consumed):
-            next(self._iterator)
