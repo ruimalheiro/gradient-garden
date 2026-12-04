@@ -3,7 +3,17 @@ import torch
 import torch.nn.functional as F
 
 from torch.nn.utils.rnn import pad_sequence
+from itertools import islice
+from torch.utils.data.distributed import DistributedSampler
 
+
+class ResumableDistributedSampler(DistributedSampler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.start_index = 0
+
+    def __iter__(self):
+        return islice(super().__iter__(), self.start_index, None)
 
 def load_tokens(filename):
     npt = np.load(filename, allow_pickle=False)
