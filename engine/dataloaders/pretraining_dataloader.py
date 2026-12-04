@@ -170,13 +170,69 @@ class PretrainingDataLoader:
             'current_position' : self.current_position
         }
 
+    def ensure_correct_shard(self):
+        global_batch_tokens = self.B * self.S * self.ddp_world_size
+        if self.current_position + global_batch_tokens + 1 > len(self.tokens):
+            self.current_shard = (self.current_shard + 1) % len(self.shards)
+
+            if self.current_shard == 0:
+                self.sync_shuffle_shards()
+
+            self.tokens = self.load_shard(self.shards[self.current_shard])
+            if torch.cuda.is_available():
+                self.tokens = self.tokens.pin_memory()
+
+            self.current_position = 0
+
+    def regroup_for_resume(self, saved_shards):
+        required_tokens = self.B * self.S * self.ddp_world_size + 1
+
+        parts = []
+        for shard in saved_shards:
+            if isinstance(shard, tuple) and all(self.get_shard_size(path) >= required_tokens for path in shard):
+                parts.extend(shard)
+            else:
+                parts.append(shard)
+
+        self.shards = []
+        for part in parts:
+            if self.shards and self.get_shard_size(self.shards[-1]) < required_tokens:
+                previous = self.get_shard_paths(self.shards[-1])
+                self.shards[-1] = previous + self.get_shard_paths(part)
+            else:
+                self.shards.append(part)
+
+        self.group_undersized_final_shard()
+
     def load_state_dict(self, state):
-        self.shards = state['shards']
-        self.current_shard = state['current_shard']
+        saved_shards = state['shards']
+        shard_index = state['current_shard']
+        position = state['current_position']
+
+        if set(saved_shards) == set(self.shards):
+            self.shards = list(saved_shards)
+        else:
+            # Convert the saved position into an offset from the start of the files in their saved order.
+            for shard in saved_shards[:shard_index]:
+                position += self.get_shard_size(shard)
+
+            self.regroup_for_resume(saved_shards)
+
+            # Convert that offset back into a shard index and local position.
+            for shard_index, shard in enumerate(self.shards):
+                size = self.get_shard_size(shard)
+                if position < size:
+                    break
+                position -= size
+
+        self.current_shard = shard_index
+        self.current_position = position
         self.tokens = self.load_shard(self.shards[self.current_shard])
         if torch.cuda.is_available():
             self.tokens = self.tokens.pin_memory()
-        self.current_position = state['current_position']
+
+        # If needed to change shard, all ranks change.
+        self.ensure_correct_shard()
 
     def next_batch(self):
         B, S = self.B, self.S
@@ -205,17 +261,7 @@ class PretrainingDataLoader:
         self.current_position += global_batch_tokens
 
         # If needed to change shard, all ranks change.
-        if self.current_position + global_batch_tokens + 1 > len(self.tokens):
-            self.current_shard = (self.current_shard + 1) % len(self.shards)
-
-            if self.current_shard == 0:
-                self.sync_shuffle_shards()
-
-            self.tokens = self.load_shard(self.shards[self.current_shard])
-            if torch.cuda.is_available():
-                self.tokens = self.tokens.pin_memory()
-
-            self.current_position = 0
+        self.ensure_correct_shard()
 
         # None here is because we dont need attention mask.
         return x, y, None
