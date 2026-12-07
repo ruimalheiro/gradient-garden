@@ -95,6 +95,7 @@ class TrainingConfig(BaseModel):
     max_steps_per_run: int | None = Field(default=None, gt=0)
     early_stopping_patience: int = 100
     early_stopping_patience_skip_steps: int = 0
+    stop_after_consecutive_nonfinite_updates: int = Field(default=3, ge=1)
 
 class EvalTaskConfig(BaseModel):
     model_config = ConfigDict(extra='forbid')
