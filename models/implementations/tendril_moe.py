@@ -365,8 +365,7 @@ class TendrilMoETransformer(BaseModel):
 
         self.tok_embeddings = nn.Embedding(
             self.vocab_size,
-            config.dim,
-            padding_idx=self.pad_token_id
+            config.dim
         )
 
         self.layers = nn.ModuleList()
