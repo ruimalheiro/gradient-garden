@@ -724,6 +724,7 @@ class Trainer:
             self.trainer_state.current_step = self.checkpoint_data.resume_step if self.args.start_step is None else self.args.start_step
             self.trainer_state.last_val_loss = self.checkpoint_data.last_val_loss
             self.trainer_state.best_val_loss = self.checkpoint_data.best_val_loss
+            self.trainer_state.consecutive_nonfinite_updates = self.checkpoint_data.metadata.get('consecutive_nonfinite_updates', 0)
         else:
             self.trainer_state.start_step = 0 if self.args.start_step is None else self.args.start_step
             self.trainer_state.current_step = 0 if self.args.start_step is None else self.args.start_step
@@ -1118,7 +1119,20 @@ class Trainer:
         norm = self.clip_grad_norm(self.model, 1.0)
 
         scheduler_metadata = self.update_optimizers_lr()
-        self.optimizers_steps(scaler)
+
+        if scaler is None and not torch.isfinite(norm).item():
+            logger.warning(
+                f'Skipping optimizer update at training step {self.trainer_state.current_step}. '
+                f'Gradient norm before clipping was {norm.item()}. '
+                f'Discarding gradients from {int(tokens_processed_sum.item()):,} tokens and continuing with the next batch.',
+                pbar=pbar,
+            )
+            self.trainer_state.consecutive_nonfinite_updates += 1
+            if self.trainer_state.consecutive_nonfinite_updates >= self.config.training.stop_after_consecutive_nonfinite_updates:
+                self.trainer_state.should_stop = True
+        else:
+            self.trainer_state.consecutive_nonfinite_updates = 0
+            self.optimizers_steps(scaler)
         self.zero_grad_optimizers()
 
         if device_type == 'cuda':
@@ -1256,7 +1270,8 @@ class Trainer:
                 'training_stage': self.config.training.stage.value,
                 'lora_enabled': self.config.lora.enabled,
                 'ddp_world_size': self.distributed_ctx.ddp_world_size,
-                'wandb_run_id': self.wandb.run_id
+                'wandb_run_id': self.wandb.run_id,
+                'consecutive_nonfinite_updates': self.trainer_state.consecutive_nonfinite_updates
             },
             max_number_checkpoints,
             self.distributed_ctx.is_master_process,

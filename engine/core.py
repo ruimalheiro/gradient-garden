@@ -13,6 +13,7 @@ class TrainerState:
     num_val_runs_no_improve: int = 0
     should_stop: bool = False
     is_last_step: bool = False
+    consecutive_nonfinite_updates: int = 0
 
     def to_dict(self):
         return {
@@ -23,5 +24,6 @@ class TrainerState:
             'last_val_loss': self.last_val_loss if not math.isinf(self.last_val_loss) else None,
             'num_val_runs_no_improve': self.num_val_runs_no_improve,
             'should_stop': self.should_stop,
-            'is_last_step': self.is_last_step
+            'is_last_step': self.is_last_step,
+            'consecutive_nonfinite_updates': self.consecutive_nonfinite_updates
         }
