@@ -19,8 +19,9 @@ class PretrainingDataLoader:
         ddp_world_size,
         data_root,
         split,
-        seed,
-        use_shuffle=False
+        use_shuffle=False,
+        *,
+        seed=42
     ):
         self.B = batch_size
         self.S = sequence_length
