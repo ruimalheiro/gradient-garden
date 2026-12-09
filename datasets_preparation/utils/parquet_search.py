@@ -128,7 +128,7 @@ def load_parquet_from_cursor(
 ):
     logger.info(f'Loading parquet dataset from {cursor["next_file"]}, row {cursor["next_row"]:,}')
 
-    if cursor.get('next_file', None) is None:
+    if cursor['next_file'] is None:
         if streaming:
             return IterableDataset.from_generator(lambda: iter(()), split=split)
         return Dataset.from_dict({}, split=split)
