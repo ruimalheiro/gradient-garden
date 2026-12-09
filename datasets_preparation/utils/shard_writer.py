@@ -5,7 +5,7 @@ import math
 from tqdm.auto import tqdm
 from functools import partial
 from pathlib import Path
-from utils import save_json_file
+from utils import save_json_file, atomic_file_writer
 from datasets_preparation.utils.common import stable_hash
 from datasets_preparation.utils.state import PreparationState
 from recipes.config import MixStrategy
@@ -108,26 +108,18 @@ class ShardWriter:
     def get_target_progress_bar(self):
         return self.target_progress_bar
 
-    def get_save_paths(self):
+    def get_save_path(self):
         current_filename = f'{self.shard_file_prefix}_{self.shard_index:06d}'
         final_path = self.cache_dir / f'{current_filename}.npy'
-        temp_path = self.cache_dir / f'{current_filename}.tmp.npy'
-        return final_path, temp_path
+        return final_path
 
     def save_tokens(self, tokens):
-        final_path, temp_path = self.get_save_paths()
+        final_path = self.get_save_path()
         try:
-            np.save(temp_path, tokens.astype(np.uint32, copy=False))
-            temp_path.replace(final_path)
+            with atomic_file_writer(final_path) as file:
+                np.save(file, tokens.astype(np.uint32, copy=False))
         except Exception as e:
             logger.error(f'\nError saving shard {self.shard_index} to {final_path}: {e}')
-
-            if temp_path.exists():
-                try:
-                    temp_path.unlink()
-                except OSError:
-                    pass
-
             raise
 
     def save_shard(self):
