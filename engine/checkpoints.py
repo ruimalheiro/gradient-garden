@@ -16,6 +16,7 @@ from logger import logger
 from dataclasses import dataclass, field
 from typing import Any
 from config import GlobalConfig, ModelConfig, HFModelConfig, TokenizerPromptFormat
+from utils import atomic_file_writer
 
 
 def state_to_cpu(obj):
@@ -107,7 +108,13 @@ def save_checkpoint(
             'metadata': extra_metadata
         }
 
-        torch.save(checkpoint, checkpoint_path)
+        try:
+            with atomic_file_writer(checkpoint_path) as file:
+                torch.save(checkpoint, file)
+        except Exception as e:
+            logger.error(f'\nError saving checkpoint file to {checkpoint_path}: {e}')
+            raise
+
         logger.info(f'{step:4d} | saved checkpoint: {checkpoint_path}', pbar=pbar)
 
         manage_checkpoints(directory=checkpoint_dir, max_files=max_number_checkpoints, step=step, pbar=pbar)

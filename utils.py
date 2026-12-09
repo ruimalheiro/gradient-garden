@@ -7,6 +7,8 @@ import numpy as np
 
 from pathlib import Path
 from datetime import datetime, timezone
+from contextlib import contextmanager, suppress
+from tempfile import NamedTemporaryFile
 from config import GlobalConfig, ModelConfig, ModelArchitecture
 
 
@@ -102,3 +104,25 @@ def get_architecture_name(config: ModelConfig):
             raise ValueError('Cannot use hf_wrapper architecture without model.hf_config.model_name.')
         return config.model.hf_config.model_name.split('/')[-1].lower()
     return config.model.architecture.value
+
+@contextmanager
+def atomic_file_writer(final_path):
+    final_path = Path(final_path)
+    temp_path = None
+
+    try:
+        with NamedTemporaryFile(
+            mode='wb',
+            dir=final_path.parent,
+            prefix=f'.{final_path.stem}-',
+            suffix=f'.tmp{final_path.suffix}',
+            delete=False,
+        ) as file:
+            temp_path = Path(file.name)
+            yield file
+
+        temp_path.replace(final_path)
+    finally:
+        if temp_path is not None:
+            with suppress(OSError):
+                temp_path.unlink(missing_ok=True)
