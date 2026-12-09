@@ -15,9 +15,10 @@ def init_data_loaders(
     training_stage,
     number_of_cpu_processes,
     ignore_index,
-    seed,
     pad_id=None,
-    validation_only=False
+    validation_only=False,
+    *,
+    seed=42
 ):
     train_loader = None
     if training_stage == TrainingStage.PRETRAINING:
