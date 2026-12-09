@@ -116,7 +116,7 @@ class ShardWriter:
     def save_tokens(self, tokens):
         final_path = self.get_save_path()
         try:
-            with atomic_binary_writer(final_path) as file:
+            with atomic_file_writer(final_path) as file:
                 np.save(file, tokens.astype(np.uint32, copy=False))
         except Exception as e:
             logger.error(f'\nError saving shard {self.shard_index} to {final_path}: {e}')
