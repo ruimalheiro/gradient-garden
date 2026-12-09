@@ -2,7 +2,7 @@ import pyarrow.parquet as pq
 
 from huggingface_hub import HfFileSystem
 from concurrent.futures import ThreadPoolExecutor
-from datasets import load_dataset, load_dataset_builder
+from datasets import load_dataset, load_dataset_builder, IterableDataset, Dataset
 from tqdm.auto import tqdm
 from functools import partial
 from logger import logger
@@ -127,6 +127,11 @@ def load_parquet_from_cursor(
     token
 ):
     logger.info(f'Loading parquet dataset from {cursor["next_file"]}, row {cursor["next_row"]:,}')
+
+    if cursor['next_file'] is None:
+        if streaming:
+            return IterableDataset.from_generator(lambda: iter(()), split=split)
+        return Dataset.from_dict({}, split=split)
 
     file_index = get_file_index_from_cursor(files, cursor)
 
