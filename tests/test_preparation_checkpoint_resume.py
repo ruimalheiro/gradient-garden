@@ -88,3 +88,12 @@ def test_interrupted_preparation_resumes_to_identical_shards(
         assert [p.name for p in actual] == [p.name for p in expected]
         for actual_path, expected_path in zip(actual, expected):
             np.testing.assert_array_equal(np.load(actual_path), np.load(expected_path))
+
+def test_successful_saves_keep_only_current_buffers(tmp_path, prepare):
+    prepare(tmp_path, shard_size=8)
+    state = init_or_load_preparation_state(tmp_path)
+
+    assert set(Path(state.path).parent.glob('*.npy')) == {
+        Path(state.train_writer_buffer_file_path),
+        Path(state.val_writer_buffer_file_path),
+    }

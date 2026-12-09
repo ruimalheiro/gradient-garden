@@ -272,6 +272,9 @@ def shard_and_tokenize(
         with atomic_file_writer(state_path) as file:
             file.write(json.dumps(state_data, indent=2).encode('utf-8'))
 
+        state.train_writer_buffer_file_path = str(train_writer_buffer_file_path)
+        state.val_writer_buffer_file_path = str(val_writer_buffer_file_path)
+
         for previous_path in previous_buffer_files_paths:
             if previous_path is not None:
                 try:
