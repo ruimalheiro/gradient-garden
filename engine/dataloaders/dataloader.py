@@ -16,7 +16,9 @@ def init_data_loaders(
     number_of_cpu_processes,
     ignore_index,
     pad_id=None,
-    validation_only=False
+    validation_only=False,
+    *,
+    seed=42
 ):
     train_loader = None
     if training_stage == TrainingStage.PRETRAINING:
@@ -31,6 +33,7 @@ def init_data_loaders(
                 ddp_world_size=ddp_world_size,
                 data_root=data_root,
                 split='train',
+                seed=seed,
                 use_shuffle=True
             )
         val_loader = PretrainingDataLoader(
@@ -41,6 +44,7 @@ def init_data_loaders(
             ddp_world_size=ddp_world_size,
             data_root=data_root,
             split='val',
+            seed=seed,
             use_shuffle=False
         )
     elif training_stage == TrainingStage.INSTRUCT:

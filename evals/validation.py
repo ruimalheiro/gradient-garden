@@ -31,7 +31,8 @@ def evaluate_validation_ppl(
             training_stage=config.training.stage,
             number_of_cpu_processes=config.runtime.number_of_cpu_processes,
             ignore_index=config.tokenizer.ignore_index,
-            validation_only=True
+            validation_only=True,
+            seed=config.training.seed
         )
 
     model.eval()

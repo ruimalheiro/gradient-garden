@@ -526,7 +526,8 @@ class Trainer:
             pad_id=self.tokenizer.pad_id,
             training_stage=self.config.training.stage,
             number_of_cpu_processes=self.config.runtime.number_of_cpu_processes,
-            ignore_index=self.config.tokenizer.ignore_index
+            ignore_index=self.config.tokenizer.ignore_index,
+            seed=self.config.training.seed
         )
 
     def resolve_checkpoint_request(self):
