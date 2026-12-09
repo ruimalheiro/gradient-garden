@@ -203,12 +203,8 @@ def init_or_load_preparation_state(dataset_path: Path):
     state_dir.mkdir(parents=True, exist_ok=True)
 
     state_path = state_dir / 'state.json'
-    train_buffer_path = state_dir / 'train_buffer.npy'
-    val_buffer_path = state_dir / 'val_buffer.npy'
 
-    paths_exist = [state_path.exists(), train_buffer_path.exists(), val_buffer_path.exists()]
-
-    if not any(paths_exist):
+    if not state_path.exists():
         return PreparationState(
             path=str(state_path),
             status='preparing',
@@ -222,16 +218,20 @@ def init_or_load_preparation_state(dataset_path: Path):
             split_doc_counts={ 'train': 0, 'val': 0 },
             split_token_counts={ 'train': 0, 'val': 0 },
             train_writer_state={},
-            train_writer_buffer_file_path=str(train_buffer_path),
+            train_writer_buffer_file_path=None,
             val_writer_state={},
-            val_writer_buffer_file_path=str(val_buffer_path)
+            val_writer_buffer_file_path=None
         )
-
-    if not all(paths_exist):
-        raise ValueError(f'Preparation state is incomplete/corrupted: {state_dir}')
 
     logger.info(f'Loading state from: {state_dir}')
     state_data = load_json_file(state_path)
+
+    train_buffer_path = Path(state_data['train_writer_buffer_file_path'])
+    val_buffer_path = Path(state_data['val_writer_buffer_file_path'])
+
+    if not all([train_buffer_path.exists(), val_buffer_path.exists()]):
+        raise ValueError(f'Preparation state is incomplete/corrupted: {state_dir}')
+
     return PreparationState(**state_data)
 
 def prepare_pretraining_dataset(

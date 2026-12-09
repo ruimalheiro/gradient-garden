@@ -15,6 +15,6 @@ class PreparationState:
     split_doc_counts: dict
     split_token_counts: dict
     train_writer_state: dict
-    train_writer_buffer_file_path: str
+    train_writer_buffer_file_path: str | None
     val_writer_state: dict
-    val_writer_buffer_file_path: str
+    val_writer_buffer_file_path: str | None
