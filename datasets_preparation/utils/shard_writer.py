@@ -1,11 +1,13 @@
 import numpy as np
 import multiprocessing as mp
 import math
+import json
 
 from tqdm.auto import tqdm
 from functools import partial
 from pathlib import Path
-from utils import save_json_file, atomic_file_writer
+from uuid import uuid4
+from utils import atomic_file_writer
 from datasets_preparation.utils.common import stable_hash
 from datasets_preparation.utils.state import PreparationState
 from recipes.config import MixStrategy
@@ -235,6 +237,20 @@ def shard_and_tokenize(
         state.mix_position = dataset.mix_position
         state.source_states = dataset.state_dict()
 
+        state_path = Path(state.path)
+
+        previous_buffer_files_paths = (state.train_writer_buffer_file_path, state.val_writer_buffer_file_path)
+
+        save_id = uuid4().hex
+        train_writer_buffer_file_path = state_path.parent / f'train_buffer_{save_id}.npy'
+        val_writer_buffer_file_path = state_path.parent / f'val_buffer_{save_id}.npy'
+
+        with atomic_file_writer(train_writer_buffer_file_path) as file:
+            np.save(file, train_writer.get_buffer_checkpoint())
+
+        with atomic_file_writer(val_writer_buffer_file_path) as file:
+            np.save(file, val_writer.get_buffer_checkpoint())
+
         state_data = {
             'path': state.path,
             'status': state.status,
@@ -248,38 +264,20 @@ def shard_and_tokenize(
             'split_doc_counts': state.split_doc_counts,
             'split_token_counts': state.split_token_counts,
             'train_writer_state': train_writer.get_state_dict(),
-            'train_writer_buffer_file_path': state.train_writer_buffer_file_path,
+            'train_writer_buffer_file_path': str(train_writer_buffer_file_path),
             'val_writer_state': val_writer.get_state_dict(),
-            'val_writer_buffer_file_path': state.val_writer_buffer_file_path
+            'val_writer_buffer_file_path': str(val_writer_buffer_file_path)
         }
 
-        state_path = Path(state.path)
-        train_writer_buffer_file_path = Path(state.train_writer_buffer_file_path)
-        val_writer_buffer_file_path = Path(state.val_writer_buffer_file_path)
+        with atomic_file_writer(state_path) as file:
+            file.write(json.dumps(state_data, indent=2).encode('utf-8'))
 
-        temp_state_path = state_path.with_name(f'{state_path.name}.tmp')
-        temp_train_buffer_path = train_writer_buffer_file_path.with_name(f'{train_writer_buffer_file_path.stem}.tmp.npy')
-        temp_val_buffer_path = val_writer_buffer_file_path.with_name(f'{val_writer_buffer_file_path.stem}.tmp.npy')
-
-        try:
-            np.save(temp_train_buffer_path, train_writer.get_buffer_checkpoint())
-            np.save(temp_val_buffer_path, val_writer.get_buffer_checkpoint())
-            save_json_file(temp_state_path, state_data, indent=2)
-
-            temp_train_buffer_path.replace(train_writer_buffer_file_path)
-            temp_val_buffer_path.replace(val_writer_buffer_file_path)
-            temp_state_path.replace(state_path)
-        except Exception as e:
-            logger.error(f'\nError saving state: {e}')
-
-            for path in [temp_state_path, temp_train_buffer_path, temp_val_buffer_path]:
+        for previous_path in previous_buffer_files_paths:
+            if previous_path is not None:
                 try:
-                    if path.exists():
-                        path.unlink()
-                except OSError:
-                    pass
-
-            raise
+                    Path(previous_path).unlink(missing_ok=True)
+                except OSError as e:
+                    logger.warning(f'Could not remove old preparation buffer {previous_path}: {e}')
 
     shard_size = int(shard_size)
     assert shard_size > 0
