@@ -8,7 +8,7 @@ import numpy as np
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager, suppress
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 from config import GlobalConfig, ModelConfig, ModelArchitecture
 
 
@@ -111,17 +111,17 @@ def atomic_file_writer(final_path):
     temp_path = None
 
     try:
-        with NamedTemporaryFile(
-            mode='wb',
+        with TemporaryDirectory(
             dir=final_path.parent,
-            prefix=f'.{final_path.stem}-',
-            suffix=f'.tmp{final_path.suffix}',
-            delete=False,
-        ) as file:
-            temp_path = Path(file.name)
-            yield file
+            prefix='.tmp-',
+            ignore_cleanup_errors=True,
+        ) as temp_dir:
+            temp_path = Path(temp_dir) / final_path.name
 
-        temp_path.replace(final_path)
+            with temp_path.open('wb') as file:
+                yield file
+
+            temp_path.replace(final_path)
     finally:
         if temp_path is not None:
             with suppress(OSError):
