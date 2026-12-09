@@ -1,8 +1,12 @@
+import random
 import numpy as np
 import pytest
 import torch
 
+from types import SimpleNamespace
+from config import GlobalConfig
 from engine.dataloaders.pretraining_dataloader import PretrainingDataLoader
+from engine.trainer import Trainer
 
 
 @pytest.fixture
@@ -19,6 +23,7 @@ def resume_loader(tmp_path):
             ddp_world_size=2,
             data_root=tmp_path,
             split='train',
+            seed=42,
             use_shuffle=use_shuffle,
         )
 
@@ -94,11 +99,11 @@ def test_resume_preserves_checkpoint_shard_order(resume_loader, monkeypatch, ran
     # This makes a mistaken use of the new random order observable.
     reverse_order = iter([True, False])
 
-    def shuffle(shards):
+    def shuffle(loader):
         if next(reverse_order):
-            shards.reverse()
+            loader.shards.reverse()
 
-    monkeypatch.setattr('engine.dataloaders.pretraining_dataloader.random.shuffle', shuffle)
+    monkeypatch.setattr(PretrainingDataLoader, 'sync_shuffle_shards', shuffle)
     loader = resume_loader(
         [np.arange(25), np.arange(100, 125)],
         old_size=1, new_size=2, batches_before_save=1, rank=rank, use_shuffle=True,
@@ -110,11 +115,12 @@ def test_regroup_in_saved_shuffle_order(resume_loader, monkeypatch, rank):
     # The original order is B, D, A, C. The new constructor groups C and D.
     # At the checkpoint B is finished. D is too short for the new batch
     # and its next file in the saved order is A.
-    def shuffle(shards):
+    def shuffle(loader):
+        shards = loader.shards
         if len(shards) == 4:
             shards[:] = [shards[1], shards[3], shards[0], shards[2]]
 
-    monkeypatch.setattr('engine.dataloaders.pretraining_dataloader.random.shuffle', shuffle)
+    monkeypatch.setattr(PretrainingDataLoader, 'sync_shuffle_shards', shuffle)
     loader = resume_loader(
         [np.arange(23, 40), np.arange(100, 117), np.arange(200, 217), np.arange(17, 23)],
         old_size=1, new_size=2, batches_before_save=4, rank=rank, use_shuffle=True,
@@ -123,9 +129,14 @@ def test_regroup_in_saved_shuffle_order(resume_loader, monkeypatch, rank):
 
     # Another restart must retain the group built in the saved order.
     resumed_again = PretrainingDataLoader(
-        batch_size=2, sequence_length=2, is_master_process=(rank == 0),
-        ddp_rank=rank, ddp_world_size=2, data_root=loader.data_root, split='train',
-        use_shuffle=True,
+        batch_size=2,
+        sequence_length=2,
+        is_master_process=(rank == 0),
+        ddp_rank=rank,
+        ddp_world_size=2,
+        data_root=loader.data_root, split='train',
+        seed=42,
+        use_shuffle=True
     )
     resumed_again.load_state_dict(loader.state_dict())
     for start in (25, 200):
@@ -141,3 +152,86 @@ def test_shrink_splits_previously_grouped_files(resume_loader, rank):
         old_size=2, new_size=1, batches_before_save=2, rank=rank,
     )
     assert_rank_batch(loader, global_start=17, rank=rank, batch_size=1)
+
+@pytest.fixture
+def make_shuffled_loader(tmp_path):
+    for split, count in [('train', 5), ('val', 1)]:
+        directory = tmp_path / split
+        directory.mkdir()
+        for shard in range(count):
+            np.save(directory / f'data_{shard}.npy', 100 * shard + np.arange(9))
+
+    def make(seed=42, world_size=1):
+        config = GlobalConfig()
+        config.paths.datasets.training_path = str(tmp_path)
+        config.training.seed = seed
+        config.training.micro_batch_size = 1
+        config.model.max_seq_len = 4
+        trainer = Trainer(config, args=SimpleNamespace())
+        trainer.distributed_ctx = SimpleNamespace(
+            is_master_process=True, ddp_rank=0, ddp_world_size=world_size,
+        )
+        trainer.tokenizer = SimpleNamespace(pad_id=0)
+        trainer.build_data_loaders()
+        return trainer.train_loader
+
+    previous_state = random.getstate()
+    try:
+        random.seed(42)
+        yield make
+    finally:
+        random.setstate(previous_state)
+
+def _read_batches(loader, count):
+    batches = []
+    for _ in range(count):
+        inputs, labels, _ = loader.next_batch()
+        batches.append((inputs.tolist(), labels.tolist()))
+    return batches
+
+@pytest.mark.parametrize('offset', [3, 0], ids=['mid-epoch', 'exact-boundary'])
+@pytest.mark.parametrize('world_size', [1, 2], ids=['single', 'distributed-rank-0'])
+def test_resume_replays_future_shuffles(make_shuffled_loader, tmp_path, monkeypatch, offset, world_size):
+    if world_size == 2:
+        # Simulate only the sender: rank 0 already holds the order it broadcasts.
+        monkeypatch.setattr(torch.distributed, 'is_initialized', lambda: True)
+        monkeypatch.setattr(torch.distributed, 'broadcast_object_list', lambda objects, src: None)
+    original = make_shuffled_loader(world_size=world_size)
+    epoch_length = len(original)
+    _read_batches(original, epoch_length + offset)
+    checkpoint = tmp_path / 'train_loader.pt'
+    torch.save(original.state_dict(), checkpoint)
+
+    remaining = epoch_length - offset
+    expected_remainder = _read_batches(original, remaining)
+    expected_next_epoch = _read_batches(original, epoch_length)
+
+    random.seed(42)  # Same recipe and process seed on restart.
+    resumed = make_shuffled_loader(world_size=world_size)
+    process_rng_state = random.getstate()
+    resumed.load_state_dict(torch.load(checkpoint, weights_only=True))
+    assert random.getstate() == process_rng_state
+    assert _read_batches(resumed, remaining) == expected_remainder
+    assert _read_batches(resumed, epoch_length) == expected_next_epoch
+
+def test_recipe_seed_controls_pretraining_shuffle(make_shuffled_loader):
+    def read_epoch(recipe_seed, process_seed):
+        random.seed(process_seed)
+        loader = make_shuffled_loader(seed=recipe_seed)
+        return _read_batches(loader, len(loader))
+
+    expected = read_epoch(recipe_seed=42, process_seed=42)
+    assert read_epoch(recipe_seed=42, process_seed=123) == expected
+    assert read_epoch(recipe_seed=123, process_seed=42) != expected
+
+def test_legacy_shuffle_checkpoint_replays_current_epoch(make_shuffled_loader):
+    original = make_shuffled_loader()
+    _read_batches(original, len(original) + 3)
+    state = original.state_dict()
+    legacy = {key: state[key] for key in ('shards', 'current_shard', 'current_position')}
+    remaining = len(original) - 3
+    expected = _read_batches(original, remaining)
+
+    resumed = make_shuffled_loader()
+    resumed.load_state_dict(legacy)
+    assert _read_batches(resumed, remaining) == expected

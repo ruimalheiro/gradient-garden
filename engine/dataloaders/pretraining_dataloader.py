@@ -19,6 +19,7 @@ class PretrainingDataLoader:
         ddp_world_size,
         data_root,
         split,
+        seed,
         use_shuffle=False
     ):
         self.B = batch_size
@@ -31,6 +32,7 @@ class PretrainingDataLoader:
         self.split = split
         self.use_shuffle = use_shuffle
         self.total_tokens = None
+        self.shuffle_rng = random.Random(seed)
 
         split_root = os.path.join(data_root, split)
         assert os.path.isdir(split_root), f'missing split dir: {split_root}'
@@ -141,13 +143,13 @@ class PretrainingDataLoader:
             return
 
         if self.ddp_world_size <= 1 or not dist.is_available() or not dist.is_initialized():
-            random.shuffle(self.shards)
+            self.shuffle_rng.shuffle(self.shards)
             return
 
         # create the indexes and shuffle
         target_indexes = list(range(len(self.shards)))
         if self.is_master_process:
-            random.shuffle(target_indexes)
+            self.shuffle_rng.shuffle(target_indexes)
 
         # synchronize the shuffle
         object_list_to_sync = [target_indexes]
@@ -167,7 +169,8 @@ class PretrainingDataLoader:
         return {
             'shards' : list(self.shards),
             'current_shard' : self.current_shard,
-            'current_position' : self.current_position
+            'current_position' : self.current_position,
+            'shuffle_rng_state': self.shuffle_rng.getstate()
         }
 
     def ensure_correct_shard(self):
@@ -208,6 +211,10 @@ class PretrainingDataLoader:
         saved_shards = state['shards']
         shard_index = state['current_shard']
         position = state['current_position']
+        shuffle_rng_state = state.get('shuffle_rng_state', None)
+
+        if shuffle_rng_state:
+            self.shuffle_rng.setstate(shuffle_rng_state)
 
         if set(saved_shards) == set(self.shards):
             self.shards = list(saved_shards)
