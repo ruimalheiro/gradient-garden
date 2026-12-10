@@ -6,6 +6,7 @@ from datasets import Dataset
 from config import DeviceType, GlobalConfig, ModelConfig, TrainingPrecision, TrainingStage
 from engine.optim import Optimizers
 from engine.trainer import Trainer
+from dataclasses import replace
 
 
 def make_trainer(root, *, stage, checkpoint=None, lora=False):
@@ -77,3 +78,68 @@ def test_resumed_dpo_matches_uninterrupted_next_update(prepared, lora):
     assert after.metrics['Margin'] == pytest.approx(before.metrics['Margin'])
     torch.testing.assert_close(update(resumed), update(live), rtol=0, atol=0)
     torch.testing.assert_close(resumed.model.state_dict(), live.model.state_dict(), rtol=0, atol=0)
+
+@pytest.fixture
+def dense_dpo_checkpoint(prepared):
+    trainer = make_trainer(prepared, stage=TrainingStage.DPO)
+    update(trainer)  # Move the policy away from its frozen reference.
+    directory = prepared / 'dense_dpo'
+    trainer.run_save_checkpoint(path=directory, max_number_checkpoints=1, pbar=None)
+    return trainer, directory / 'model_0.pt'
+
+def test_sft_can_start_from_trained_dpo_policy(prepared, dense_dpo_checkpoint):
+    dpo, checkpoint = dense_dpo_checkpoint
+    sft = make_trainer(prepared, stage=TrainingStage.INSTRUCT, checkpoint=checkpoint)
+
+    torch.testing.assert_close(sft.model.state_dict(), dpo.model.state_dict(), rtol=0, atol=0)
+    assert torch.isfinite(update(sft)).item()
+
+def test_enabling_lora_on_dpo_resume_preserves_policy_and_reference(prepared, dense_dpo_checkpoint):
+    dense, checkpoint = dense_dpo_checkpoint
+    ids = torch.tensor([[2, 3, 4], [2, 3, 5]])
+
+    with torch.no_grad():
+        expected_policy = dense.model.eval()(ids)['logits']
+        expected_reference = dense.task_assets.reference_model(ids)['logits']
+    assert not torch.allclose(expected_policy, expected_reference)
+
+    resumed = make_trainer(prepared, stage=TrainingStage.DPO, checkpoint=checkpoint, lora=True)
+    assert any(name.endswith('.B') and p.requires_grad for name, p in resumed.model.named_parameters())
+
+    reference = resumed.task_assets.reference_model
+    assert not reference.training
+    assert all(not p.requires_grad for p in reference.parameters())
+
+    with torch.no_grad():
+        torch.testing.assert_close(resumed.model.eval()(ids)['logits'], expected_policy)
+        torch.testing.assert_close(reference(ids)['logits'], expected_reference)
+
+    assert torch.isfinite(update(resumed)).item()
+    with torch.no_grad():
+        torch.testing.assert_close(reference(ids)['logits'], expected_reference)
+
+def test_nonwriter_skips_reference_cpu_copy(prepared):
+    trainer = make_trainer(prepared, stage=TrainingStage.DPO)
+    trainer.distributed_ctx = replace(
+        trainer.distributed_ctx, is_master_process=False, ddp_rank=1, ddp_world_size=2,
+    )
+    # A meta tensor has shape but no storage. Trying to copy it to CPU raises.
+    trainer.task_assets.reference_model.to('meta')
+    directory = prepared / 'nonwriter'
+
+    trainer.run_save_checkpoint(path=directory, max_number_checkpoints=1, pbar=None)
+    assert not (directory / 'model_0.pt').exists()
+
+def test_resume_releases_reference_checkpoint_tensors(prepared, dense_dpo_checkpoint):
+    dense, checkpoint = dense_dpo_checkpoint
+    resumed = make_trainer(prepared, stage=TrainingStage.DPO, checkpoint=checkpoint)
+
+    torch.testing.assert_close(
+        resumed.task_assets.reference_model.state_dict(),
+        dense.task_assets.reference_model.state_dict(),
+        rtol=0,
+        atol=0,
+    )
+    assert not getattr(resumed.checkpoint_data, 'reference_model_state', None), (
+        'The reference is restored, but the trainer still holds the checkpoint copy.'
+    )

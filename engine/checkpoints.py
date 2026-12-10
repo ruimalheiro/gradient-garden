@@ -87,17 +87,17 @@ def save_checkpoint(
         if optimizers.muon:
             optimizer_state['muon'] = optimizers.muon.state_dict()
 
-    model_state_dict = state_to_cpu(model_state_dict)
-    reference_model_state_dict = None
-    if reference_model:
-        reference_model_state_dict = state_to_cpu(reference_model.state_dict())
-
-    if optimizer_state['adamw']:
-        optimizer_state['adamw'] = state_to_cpu(optimizer_state['adamw'])
-    if optimizer_state['muon']:
-        optimizer_state['muon'] = state_to_cpu(optimizer_state['muon'])
-
     if is_master_process:
+        model_state_dict = state_to_cpu(model_state_dict)
+        reference_model_state_dict = None
+        if reference_model:
+            reference_model_state_dict = state_to_cpu(reference_model.state_dict())
+
+        if optimizer_state['adamw']:
+            optimizer_state['adamw'] = state_to_cpu(optimizer_state['adamw'])
+        if optimizer_state['muon']:
+            optimizer_state['muon'] = state_to_cpu(optimizer_state['muon'])
+
         checkpoint_path = os.path.join(checkpoint_dir, f'model_{step}.pt')
         os.makedirs(checkpoint_dir, exist_ok=True)
 

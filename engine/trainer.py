@@ -71,7 +71,8 @@ from tokenization.tokenizer import init_tokenizer
 from models.registry import build_model
 from models.adapters.lora import (
     apply_lora,
-    freeze_non_lora_parameters
+    freeze_non_lora_parameters,
+    is_lora_parameter_name
 )
 from tasks.factory import get_task
 from metrics.memory import (
@@ -297,8 +298,22 @@ class Trainer:
         self.task.setup(config=self.config, ctx=self.trainer_ctx)
         self.task_assets = self.task.build_assets(tokenizer=self.tokenizer, model=self.model)
 
-        if self.checkpoint_data and self.checkpoint_data.reference_model_state:
-            load_model_state(self.task_assets.reference_model, self.checkpoint_data.reference_model_state)
+        if self.checkpoint_data and self.checkpoint_data.reference_model_state and self.is_dpo():
+            reference = self.task_assets.reference_model
+            state = self.checkpoint_data.reference_model_state
+
+            if self.config.lora.enabled and not self.checkpoint_data.is_lora_checkpoint:
+                # the reference must add the adapter parameters if it does not exist in the checkpoint yet.
+                adapters = {
+                    name: tensor
+                    for name, tensor in reference.state_dict().items()
+                    if is_lora_parameter_name(name)
+                }
+                state = adapters | state
+
+            load_model_state(reference, state)
+            self.checkpoint_data.reference_model_state = None
+
             logger.section('Reference model loading')
             logger.info('Reference model restored from checkpoint')
 
@@ -663,6 +678,7 @@ class Trainer:
 
     def restore_model_state(self):
         load_model_state(self.model, self.checkpoint_data.model_state)
+        self.checkpoint_data.model_state = None
         logger.section('Model loading')
         logger.info('Model checkpoint loaded and ready')
 
