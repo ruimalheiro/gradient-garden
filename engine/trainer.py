@@ -297,6 +297,11 @@ class Trainer:
         self.task.setup(config=self.config, ctx=self.trainer_ctx)
         self.task_assets = self.task.build_assets(tokenizer=self.tokenizer, model=self.model)
 
+        if self.checkpoint_data and self.checkpoint_data.reference_model_state:
+            load_model_state(self.task_assets.reference_model, self.checkpoint_data.reference_model_state)
+            logger.section('Reference model loading')
+            logger.info('Reference model restored from checkpoint')
+
     def build_distributed_context(self):
         ddp, ddp_rank, ddp_local_rank, ddp_world_size, is_master_process, device = init_multi_gpu(self.config.runtime.device_type.value)
         self.distributed_ctx = DistributedContext(
@@ -1281,7 +1286,8 @@ class Trainer:
             },
             max_number_checkpoints,
             self.distributed_ctx.is_master_process,
-            pbar=pbar
+            pbar=pbar,
+            reference_model=self.task_assets.reference_model if self.is_dpo() else None
         )
 
     def run_save_common_checkpoint(self, pbar=None):
