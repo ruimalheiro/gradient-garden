@@ -62,7 +62,9 @@ def save_checkpoint(
     extra_metadata,
     max_number_checkpoints,
     is_master_process,
-    pbar=None
+    pbar=None,
+    *,
+    reference_model=None
 ):
     optimizer_state = {'adamw': None, 'muon': None}
     if dist.is_initialized():
@@ -85,14 +87,17 @@ def save_checkpoint(
         if optimizers.muon:
             optimizer_state['muon'] = optimizers.muon.state_dict()
 
-    model_state_dict = state_to_cpu(model_state_dict)
-
-    if optimizer_state['adamw']:
-        optimizer_state['adamw'] = state_to_cpu(optimizer_state['adamw'])
-    if optimizer_state['muon']:
-        optimizer_state['muon'] = state_to_cpu(optimizer_state['muon'])
-
     if is_master_process:
+        model_state_dict = state_to_cpu(model_state_dict)
+        reference_model_state_dict = None
+        if reference_model:
+            reference_model_state_dict = state_to_cpu(reference_model.state_dict())
+
+        if optimizer_state['adamw']:
+            optimizer_state['adamw'] = state_to_cpu(optimizer_state['adamw'])
+        if optimizer_state['muon']:
+            optimizer_state['muon'] = state_to_cpu(optimizer_state['muon'])
+
         checkpoint_path = os.path.join(checkpoint_dir, f'model_{step}.pt')
         os.makedirs(checkpoint_dir, exist_ok=True)
 
@@ -107,6 +112,9 @@ def save_checkpoint(
             'val_dl': val_loader.state_dict(),
             'metadata': extra_metadata
         }
+
+        if reference_model_state_dict:
+            checkpoint['reference_model'] = reference_model_state_dict
 
         try:
             with atomic_file_writer(checkpoint_path) as file:
@@ -126,6 +134,7 @@ def save_checkpoint(
 class CheckpointData:
     file_path: str | None = None
     model_state: dict[str, Any] | None = None
+    reference_model_state: dict[str, Any] | None = None
     optimizers_state: dict[str, Any] | None = None
     resume_step: int = 0
     last_val_loss: float = float('inf')
@@ -157,6 +166,11 @@ def load_checkpoint(file_path) -> CheckpointData:
 
     model_state = state['model']
     assert type(model_state) in {OrderedDict, dict}
+
+    reference_model_state = None
+    if 'reference_model' in state:
+        reference_model_state = state['reference_model']
+        assert type(reference_model_state) in {OrderedDict, dict}
 
     optimizers_state = state['optimizers']
     if optimizers_state['adamw']:
@@ -210,6 +224,7 @@ def load_checkpoint(file_path) -> CheckpointData:
     return CheckpointData(
         file_path=file_path,
         model_state=model_state,
+        reference_model_state=reference_model_state,
         optimizers_state=optimizers_state,
         resume_step=step,
         last_val_loss=last_val_loss,

@@ -71,7 +71,8 @@ from tokenization.tokenizer import init_tokenizer
 from models.registry import build_model
 from models.adapters.lora import (
     apply_lora,
-    freeze_non_lora_parameters
+    freeze_non_lora_parameters,
+    is_lora_parameter_name
 )
 from tasks.factory import get_task
 from metrics.memory import (
@@ -296,6 +297,25 @@ class Trainer:
         self.task = get_task(self.config.training.stage)
         self.task.setup(config=self.config, ctx=self.trainer_ctx)
         self.task_assets = self.task.build_assets(tokenizer=self.tokenizer, model=self.model)
+
+        if self.checkpoint_data and self.checkpoint_data.reference_model_state and self.is_dpo():
+            reference = self.task_assets.reference_model
+            state = self.checkpoint_data.reference_model_state
+
+            if self.config.lora.enabled and not self.checkpoint_data.is_lora_checkpoint:
+                # the reference must add the adapter parameters if it does not exist in the checkpoint yet.
+                adapters = {
+                    name: tensor
+                    for name, tensor in reference.state_dict().items()
+                    if is_lora_parameter_name(name)
+                }
+                state = adapters | state
+
+            load_model_state(reference, state)
+            self.checkpoint_data.reference_model_state = None
+
+            logger.section('Reference model loading')
+            logger.info('Reference model restored from checkpoint')
 
     def build_distributed_context(self):
         ddp, ddp_rank, ddp_local_rank, ddp_world_size, is_master_process, device = init_multi_gpu(self.config.runtime.device_type.value)
@@ -557,6 +577,7 @@ class Trainer:
                 logger.warning('ignoring stored resume step...')
                 checkpoint_data.resume_step = 0
             checkpoint_data.metadata['consecutive_nonfinite_updates'] = 0
+            checkpoint_data.reference_model_state = None
 
         ddp_world_size_changed = (
             checkpoint_data.metadata.get('ddp_world_size', None) != self.distributed_ctx.ddp_world_size
@@ -658,6 +679,7 @@ class Trainer:
 
     def restore_model_state(self):
         load_model_state(self.model, self.checkpoint_data.model_state)
+        self.checkpoint_data.model_state = None
         logger.section('Model loading')
         logger.info('Model checkpoint loaded and ready')
 
@@ -1281,7 +1303,8 @@ class Trainer:
             },
             max_number_checkpoints,
             self.distributed_ctx.is_master_process,
-            pbar=pbar
+            pbar=pbar,
+            reference_model=self.task_assets.reference_model if self.is_dpo() else None
         )
 
     def run_save_common_checkpoint(self, pbar=None):
