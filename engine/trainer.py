@@ -577,6 +577,7 @@ class Trainer:
                 logger.warning('ignoring stored resume step...')
                 checkpoint_data.resume_step = 0
             checkpoint_data.metadata['consecutive_nonfinite_updates'] = 0
+            checkpoint_data.reference_model_state = None
 
         ddp_world_size_changed = (
             checkpoint_data.metadata.get('ddp_world_size', None) != self.distributed_ctx.ddp_world_size
