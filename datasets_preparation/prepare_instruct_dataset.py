@@ -416,8 +416,8 @@ def download_and_prepare_data(
         else:
             raise ValueError('Invalid SplitType')
 
-    if not len(val_indices):
-        raise ValueError('Failed to produce a valid train/val split. Please increase the dataset size or the validation ratio proportion.')
+    if not train_indices or not val_indices:
+        raise ValueError('Failed to produce a non empty training and validation split. Please increase the dataset size or adjust the validation ratio.')
 
     train_ds = prepared_dataset.select(train_indices)
     train_ds_stats = compute_stats(train_ds)
