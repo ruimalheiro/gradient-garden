@@ -43,7 +43,9 @@ def test_oversampling_keeps_train_and_validation_disjoint(tmp_path, monkeypatch,
 
     key = 'input_ids' if stage is sft else 'chosen_input_ids'
     train = list(map(tuple, load_from_disk(str(tmp_path / 'train'))[key]))
-    val = set(map(tuple, load_from_disk(str(tmp_path / 'val'))[key]))
+    val = list(map(tuple, load_from_disk(str(tmp_path / 'val'))[key]))
+    assert len(val) == len(set(val))
+    val = set(val)
     overlap = set(train) & val
     assert not overlap, f'{len(overlap)} original examples occur in both train and validation'
     assert val and len(set(train) | val) == sum(sizes.values())

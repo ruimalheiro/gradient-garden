@@ -202,7 +202,7 @@ def tokenize_and_route(
 
     split = determine_split(doc['text'], seed=seed, validation_ratio=validation_ratio)
 
-    return source, tokens, split.value, None
+    return source, tokens, split, None
 
 def shard_and_tokenize(
     *,
@@ -432,10 +432,12 @@ def shard_and_tokenize(
             if tokens.size == 0:
                 checkpoint_if_needed()
                 continue
-            if split == 'val':
+            if split == SplitType.VAL:
                 written = val_writer.write(tokens)
-            else:
+            elif split == SplitType.TRAIN:
                 written = train_writer.write(tokens)
+            else:
+                raise ValueError('Invalid SplitType')
 
             if written == 0:
                 if reached_mix_target():

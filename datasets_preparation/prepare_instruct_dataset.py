@@ -416,6 +416,9 @@ def download_and_prepare_data(
         else:
             raise ValueError('Invalid SplitType')
 
+    if not len(val_indices):
+        raise ValueError('Failed to produce a valid train/val split. Please increase the dataset size or the validation ratio proportion.')
+
     train_ds = prepared_dataset.select(train_indices)
     train_ds_stats = compute_stats(train_ds)
     train_ds = train_ds.remove_columns(['total_tokens', 'supervised_tokens'])
