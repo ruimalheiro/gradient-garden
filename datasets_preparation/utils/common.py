@@ -2,6 +2,7 @@ import hashlib
 
 from datasets import concatenate_datasets
 from recipes.config import MixStrategy
+from enum import Enum
 from logger import logger
 
 
@@ -181,3 +182,19 @@ def compute_stats(prepared_dataset):
         'total_supervised_tokens': total_supervised_tokens,
         'sources': stats_per_dataset
     }
+
+class SplitType(str, Enum):
+    TRAIN = 'train'
+    VAL = 'val'
+
+def determine_split(content: str, seed: int, validation_ratio: float) -> SplitType:
+    # Makes assignment of 'train' or 'val' to the doc deterministic.
+    HASH_BYTES = 8
+    HASH_SPACE = 1 << (HASH_BYTES * 8) # 64 bit
+    SEPARATION_THRESHOLD = int(validation_ratio * HASH_SPACE)
+
+    is_val = stable_hash(content, seed=seed, hash_bytes=HASH_BYTES) < SEPARATION_THRESHOLD
+
+    split = SplitType.VAL if is_val else SplitType.TRAIN
+
+    return split

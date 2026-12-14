@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from uuid import uuid4
 from utils import atomic_file_writer
-from datasets_preparation.utils.common import stable_hash
+from datasets_preparation.utils.common import determine_split, SplitType
 from datasets_preparation.utils.state import PreparationState
 from recipes.config import MixStrategy
 from logger import logger
@@ -200,14 +200,7 @@ def tokenize_and_route(
 
     tokens = tokenize_function(tokenizer_kwargs, doc)
 
-    # Makes assignment of 'train' or 'val' to the doc deterministic.
-    HASH_BYTES = 8
-    HASH_SPACE = 1 << (HASH_BYTES * 8) # 64 bit
-    SEPARATION_THRESHOLD = int(validation_ratio * HASH_SPACE)
-
-    is_val = stable_hash(doc['text'], seed=seed, hash_bytes=HASH_BYTES) < SEPARATION_THRESHOLD
-
-    split = 'val' if is_val else 'train'
+    split = determine_split(doc['text'], seed=seed, validation_ratio=validation_ratio)
 
     return source, tokens, split, None
 
@@ -439,10 +432,12 @@ def shard_and_tokenize(
             if tokens.size == 0:
                 checkpoint_if_needed()
                 continue
-            if split == 'val':
+            if split == SplitType.VAL:
                 written = val_writer.write(tokens)
-            else:
+            elif split == SplitType.TRAIN:
                 written = train_writer.write(tokens)
+            else:
+                raise ValueError('Invalid SplitType')
 
             if written == 0:
                 if reached_mix_target():

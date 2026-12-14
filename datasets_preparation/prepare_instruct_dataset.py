@@ -5,6 +5,7 @@ import random
 import copy
 import time
 import math
+import json
 
 from pathlib import Path
 from functools import partial
@@ -20,7 +21,9 @@ from datasets_preparation.utils.common import (
     make_source_key,
     token_budget_dataset_mix,
     select_to_token_target,
-    compute_stats
+    compute_stats,
+    determine_split,
+    SplitType
 )
 from utils import save_json_file
 from datasets_preparation.default_mixes import DEFAULT_INSTRUCT_MIX
@@ -397,13 +400,30 @@ def download_and_prepare_data(
         raise ValueError(f'Invalid mix strategy: {mix_strategy}')
 
     logger.info(f'Applying {validation_ratio} train/val split...\n')
-    splits = prepared_dataset.train_test_split(test_size=validation_ratio, seed=seed)
+    train_indices = []
+    val_indices = []
+    seen_val = set()
+    for i, example in enumerate(prepared_dataset):
+        content = json.dumps(example['input_ids'], separators=(',', ':'))
+        split = determine_split(content, seed, validation_ratio)
+        if split == SplitType.TRAIN:
+            train_indices.append(i)
+        elif split == SplitType.VAL:
+            key = tuple(example['input_ids'])
+            if key not in seen_val:
+                seen_val.add(key)
+                val_indices.append(i)
+        else:
+            raise ValueError('Invalid SplitType')
 
-    train_ds = splits['train']
+    if not train_indices or not val_indices:
+        raise ValueError('Failed to produce a non empty training and validation split. Please increase the dataset size or adjust the validation ratio.')
+
+    train_ds = prepared_dataset.select(train_indices)
     train_ds_stats = compute_stats(train_ds)
     train_ds = train_ds.remove_columns(['total_tokens', 'supervised_tokens'])
 
-    val_ds = splits['test']
+    val_ds = prepared_dataset.select(val_indices)
     val_ds_stats = compute_stats(val_ds)
     val_ds = val_ds.remove_columns(['total_tokens', 'supervised_tokens'])
 
