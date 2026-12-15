@@ -1,7 +1,9 @@
 {
     "seed": 42,
     "datasets_common_settings": {
-        "shard_size": 100000000
+        "shard_size": 100000000,
+        "mix_strategy": "legacy_interleave",
+        "interleave_stopping_strategy": "first_exhausted"
     },
     "datasets": {
         "HuggingFaceFW/fineweb-edu": {

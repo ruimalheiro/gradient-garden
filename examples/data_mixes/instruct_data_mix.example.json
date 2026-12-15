@@ -1,5 +1,9 @@
 {
   "seed": 42,
+  "datasets_common_settings": {
+    "mix_strategy": "legacy_interleave",
+    "interleave_stopping_strategy": "first_exhausted"
+  },
   "datasets": {
     "HuggingFaceH4/ultrachat_200k": {
       "default": {

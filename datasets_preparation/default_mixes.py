@@ -1,6 +1,10 @@
 DEFAULT_PRETRAINING_MIX = {
     'seed': 42,
-    'shard_size': 100_000_000,
+    'datasets_common_settings': {
+        'shard_size': 100_000_000,
+        'mix_strategy': 'legacy_interleave',
+        'interleave_stopping_strategy': 'first_exhausted'
+    },
     'datasets': {
         'HuggingFaceFW/fineweb-edu': {
             'sample-10BT': {
@@ -13,6 +17,10 @@ DEFAULT_PRETRAINING_MIX = {
 
 DEFAULT_INSTRUCT_MIX = {
     'seed': 42,
+    'datasets_common_settings': {
+        'mix_strategy': 'legacy_interleave',
+        'interleave_stopping_strategy': 'first_exhausted'
+    },
     'datasets': {
         'HuggingFaceH4/ultrachat_200k': {
             'default': {
@@ -25,6 +33,10 @@ DEFAULT_INSTRUCT_MIX = {
 
 DEFAULT_DPO_MIX = {
     'seed': 42,
+    'datasets_common_settings': {
+        'mix_strategy': 'legacy_interleave',
+        'interleave_stopping_strategy': 'first_exhausted'
+    },
     'datasets': {
         'Anthropic/hh-rlhf': {
             'default': {
