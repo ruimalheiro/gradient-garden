@@ -67,8 +67,8 @@ class HFModelWrapper(BaseModel):
 
         loss = None
         if labels is not None:
-            flat_logits = out.logits.view(-1, out.logits.size(-1))  # (batch_size * sequence_length, num_classes)
-            flat_labels = labels.view(-1)  # (batch_size * sequence_length)
+            flat_logits = out.logits.reshape(-1, out.logits.size(-1))  # (batch_size * sequence_length, num_classes)
+            flat_labels = labels.reshape(-1)  # (batch_size * sequence_length)
             loss = nn.CrossEntropyLoss(ignore_index=self.ignore_index)(flat_logits, flat_labels)
 
         return {
