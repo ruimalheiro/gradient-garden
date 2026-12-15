@@ -27,8 +27,10 @@ class CustomLoRA(nn.Module):
             self.bias.requires_grad_(False)
 
     def forward(self, x):
-        lora_weights = self.weight + self.scale * (self.B @ self.A)
-        return F.linear(self.dropout(x), lora_weights, self.bias)
+        # Wx + b + s(BA)Dropout(x)
+        base = F.linear(x, self.weight, self.bias)
+        lora_weights = F.linear(F.linear(self.dropout(x), self.A), self.B) * self.scale
+        return base + lora_weights
 
 def model_has_lora(model):
     return any(isinstance(m, CustomLoRA) for m in model.modules())
