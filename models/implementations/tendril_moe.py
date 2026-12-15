@@ -284,13 +284,15 @@ class MoEFeedForward(nn.Module):
         starts[0] = 0
         starts[1:] = offsets[:-1]
 
+        zero_dependency = None
         for i in range(self.num_experts):
             s_i = starts[i]
             e_i = offsets[i]
             if s_i == e_i:
                 if torch.is_grad_enabled():
                     for parameter in self.experts[i].parameters(): # hack so the autograd graph considers the expert (otherwise error because of None grad)
-                        aux_loss = aux_loss + parameter.sum() * 0.0
+                        term = parameter.reshape(-1)[0] * 0.0
+                        zero_dependency = term if zero_dependency is None else zero_dependency + term
                 continue
 
             token_indexes = flat_token[s_i:e_i]
@@ -301,6 +303,9 @@ class MoEFeedForward(nn.Module):
 
             activations = expert_activations * gate_activations
             y_flat.index_add_(0, token_indexes, activations)
+
+        if zero_dependency is not None:
+            y_flat = y_flat + zero_dependency
 
         y_flat = y_flat.reshape(B, S, D)
 
