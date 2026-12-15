@@ -265,8 +265,8 @@ class MoEFeedForward(nn.Module):
                         minlength=self.num_experts,
                     ).to(torch.int64)
 
-                stats_p = F.softmax(stats_logits, dim=-1, dtype=x_flat.dtype).mean(dim=0)
                 if stats_logits.size(0) > 0:
+                    stats_p = F.softmax(stats_logits, dim=-1, dtype=x_flat.dtype).mean(dim=0)
                     self._accumulate_stats(stats_tok_index, stats_topk_counts_i64, stats_p)
 
         # PERFORMANCE
@@ -513,11 +513,12 @@ class TendrilMoETransformer(BaseModel):
         router_stats_mask = None
         if attention_mask is not None:
             attention_mask = attention_mask.to(hidden_state.device)
-            router_stats_mask = attention_mask[:, -sequence_length:]
 
             # adjust K length for the mask when using kv_cache
             k_length = start_position + sequence_length if kv_cache is not None else sequence_length
             attention_mask = attention_mask[:, :k_length]
+
+            router_stats_mask = attention_mask[:, -sequence_length:]
 
             if (attention_mask != 1).any():
                 # only create mask if attention_mask is passed
