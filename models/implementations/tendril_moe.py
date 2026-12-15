@@ -266,7 +266,8 @@ class MoEFeedForward(nn.Module):
                     ).to(torch.int64)
 
                 stats_p = F.softmax(stats_logits, dim=-1, dtype=x_flat.dtype).mean(dim=0)
-                self._accumulate_stats(stats_tok_index, stats_topk_counts_i64, stats_p)
+                if stats_logits.size(0) > 0:
+                    self._accumulate_stats(stats_tok_index, stats_topk_counts_i64, stats_p)
 
         # PERFORMANCE
         flat_top_k_index = top_k_index.reshape(-1)
@@ -509,8 +510,10 @@ class TendrilMoETransformer(BaseModel):
             raise ValueError('current kv cache only supports 1 token decoding')
 
         attn_mask = None
+        router_stats_mask = None
         if attention_mask is not None:
             attention_mask = attention_mask.to(hidden_state.device)
+            router_stats_mask = attention_mask[:, -sequence_length:]
 
             # adjust K length for the mask when using kv_cache
             k_length = start_position + sequence_length if kv_cache is not None else sequence_length
@@ -552,7 +555,7 @@ class TendrilMoETransformer(BaseModel):
                 layer_k_cache=layer_k_cache,
                 layer_v_cache=layer_v_cache,
                 start_position=start_position,
-                router_stats_mask=attention_mask
+                router_stats_mask=router_stats_mask
             )
             if aux is not None:
                 aux_loss_total = aux_loss_total + aux

@@ -7,6 +7,7 @@ from unittest.mock import Mock
 from config import GlobalConfig, ModelArchitecture, ModelConfig, MoEConfig, TrainingStage
 from engine.core import TrainerState
 from engine.trainer import Trainer
+from inference.kv_cache import KVCache
 from models.registry import build_model
 from tasks.factory import get_task
 
@@ -126,3 +127,50 @@ def test_duplicate_batch_runs_forward_without_changing_routing_stats(moe_model, 
     per_batch = 2 if stage == TrainingStage.DPO else 1
     assert forwards == 3 * per_batch
     _check_stats(actual, expected, num_tokens=8 * per_batch)
+
+@torch.no_grad()
+def test_fully_masked_batch_preserves_routing_stats(moe_model):
+    inputs = torch.tensor([[3, 7]])
+    padding = torch.zeros_like(inputs)
+
+    moe_model.prepare_metrics()
+    moe_model(inputs)
+    expected = deepcopy(moe_model.collect_metrics().moe)
+
+    # A batch with no valid tokens must leave all previously collected stats intact.
+    moe_model.prepare_metrics()
+    moe_model(inputs)
+    moe_model(padding, attention_mask=torch.zeros_like(padding))
+    actual = moe_model.collect_metrics().moe
+
+    for layer in actual:
+        assert torch.isfinite(layer.acc_p_sum).all()
+    _check_stats(actual, expected, num_tokens=2)
+
+@torch.no_grad()
+def test_cached_decoding_counts_only_new_valid_tokens(moe_model):
+    # Both prompts have two tokens. Only the first sequence continues.
+    inputs = torch.tensor([[3, 7, 9], [4, 8, 0]])
+    mask = torch.tensor([[1, 1, 1], [1, 1, 0]])
+
+    moe_model.prepare_metrics()
+    moe_model(inputs[:1])
+    moe_model(inputs[1:, :2])
+    expected = deepcopy(moe_model.collect_metrics().moe)
+
+    config = moe_model.config
+    cache = KVCache(
+        num_layers=config.n_layers,
+        batch_size=inputs.size(0),
+        max_seq_len=inputs.size(1),
+        n_kv_heads=config.n_kv_heads or config.n_heads,
+        head_dim=config.dim // config.n_heads,
+        device=inputs.device,
+        dtype=moe_model.tok_embeddings.weight.dtype,
+    )
+
+    moe_model.prepare_metrics()
+    moe_model(inputs[:, :2], attention_mask=mask[:, :2], kv_cache=cache)
+    # Attention sees the entire prefix. The router processes only the new column.
+    moe_model(inputs[:, 2:], attention_mask=mask, start_position=2, kv_cache=cache)
+    _check_stats(moe_model.collect_metrics().moe, expected, num_tokens=5)
