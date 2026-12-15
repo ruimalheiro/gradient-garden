@@ -40,8 +40,15 @@ def test_pretraining_scores_the_last_target_of_each_row(make_model):
     model = make_model()
     # A nine-token stream produces two rows of four next-token predictions.
     # The last target in each row comes from beyond that row's input.
-    inputs = torch.tensor([[1, 2, 3, 4], [5, 6, 7, 8]])
-    labels = torch.tensor([[2, 3, 4, 5], [6, 7, 8, 9]])
+    tokens = torch.tensor([
+        [1, 2, 3, 4, 5],
+        [5, 6, 7, 8, 9],
+    ])
+
+    inputs = tokens[:, :-1]
+    labels = tokens[:, 1:]
+
+    assert not labels.is_contiguous()
     output = model(inputs, labels=labels)
     logits = output['logits']
     expected = F.cross_entropy(logits.detach().flatten(0, 1), labels.flatten())
