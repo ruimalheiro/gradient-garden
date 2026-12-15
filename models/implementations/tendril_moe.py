@@ -547,8 +547,8 @@ class TendrilMoETransformer(BaseModel):
         if labels is not None:
             if labels.device != hidden_state.device:
                 labels = labels.to(hidden_state.device)
-            flat_logits = logits.view(-1, logits.size(-1))  # (batch_size * sequence_length, num_classes)
-            flat_labels = labels.view(-1)  # (batch_size * sequence_length)
+            flat_logits = logits.reshape(-1, logits.size(-1))  # (batch_size * sequence_length, num_classes)
+            flat_labels = labels.reshape(-1)  # (batch_size * sequence_length)
             loss = nn.CrossEntropyLoss(ignore_index=self.ignore_index)(flat_logits, flat_labels)
 
         return {

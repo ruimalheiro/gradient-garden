@@ -1,5 +1,6 @@
 import torch
 
+from torch import nn
 from transformers import AutoConfig, AutoModelForCausalLM
 from config import ModelConfig
 from models.base import BaseModel
@@ -62,18 +63,15 @@ class HFModelWrapper(BaseModel):
         return self.inner.get_output_embeddings()
 
     def forward(self, input_ids, labels=None, attention_mask=None, **kwargs):
-        if attention_mask is None:
-            attention_mask = (input_ids != self.pad_token_id).long()
+        out = self.inner(input_ids=input_ids, attention_mask=attention_mask, **kwargs)
 
+        loss = None
         if labels is not None:
-            # Our labels are shifted by default... So we need to unshift because HF expects unshifted.
-            # Unshift: original = [-100] + shifted[:, :-1]
-            original_labels = torch.full_like(labels, self.ignore_index)
-            original_labels[:, 1:] = labels[:, :-1]
-            labels = original_labels
+            flat_logits = out.logits.reshape(-1, out.logits.size(-1))  # (batch_size * sequence_length, num_classes)
+            flat_labels = labels.reshape(-1)  # (batch_size * sequence_length)
+            loss = nn.CrossEntropyLoss(ignore_index=self.ignore_index)(flat_logits, flat_labels)
 
-        out = self.inner(input_ids=input_ids, labels=labels, attention_mask=attention_mask, **kwargs)
         return {
             'logits': out.logits,
-            'loss': out.loss,
+            'loss': loss,
         }
