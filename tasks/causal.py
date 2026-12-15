@@ -127,9 +127,7 @@ class CausalTask(BaseTask):
 
         n_valid = (y != ignore_index).sum().float()
         if n_valid.item() == 0:
-            raise ValueError(
-                'Causal validation batch has no valid supervised tokens'
-            )
+            raise ValueError('Causal validation batch has no valid supervised tokens')
 
         if attention_mask is not None:
             attention_mask = attention_mask.to(device, non_blocking=True)

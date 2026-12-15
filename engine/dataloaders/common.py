@@ -41,3 +41,9 @@ def pad_batch_to_multiple_of(*, sequences, padding_value, multiple, max_length=N
     if remaining <= 0:
         return padded
     return F.pad(padded, (0, remaining), value=padding_value)
+
+def get_num_valid_examples_in_batch(*, num_examples, ddp_rank, ddp_world_size, samples_consumed, batch_size):
+    num_real_samples = len(range(ddp_rank, num_examples, ddp_world_size))
+    batch_start = samples_consumed - batch_size
+
+    return max(0, min(batch_size, num_real_samples - batch_start))

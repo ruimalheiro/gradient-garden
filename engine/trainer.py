@@ -1225,9 +1225,13 @@ class Trainer:
             validation_steps = len(self.val_loader)
 
         for _ in tqdm(range(validation_steps), 'Validating', disable=not is_master_process, leave=False):
-            output = self.task.validation_step(self.model, self.val_loader.next_batch(), self.task_assets)
+            batch, contributes_to_validation = self.val_loader.next_validation_batch()
+            output = self.task.validation_step(self.model, batch, self.task_assets)
             loss = output.loss
             n_valid = output.n_valid
+
+            if not contributes_to_validation:
+                n_valid = torch.zeros_like(n_valid)
 
             console_logs.extend(output.console_logs)
             accumulate_weighted_metrics(

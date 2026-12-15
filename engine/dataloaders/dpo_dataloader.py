@@ -4,7 +4,11 @@ import datasets
 import torch.distributed as dist
 
 from torch.utils.data import DataLoader
-from engine.dataloaders.common import pad_batch_to_multiple_of, ResumableDistributedSampler
+from engine.dataloaders.common import (
+    pad_batch_to_multiple_of,
+    ResumableDistributedSampler,
+    get_num_valid_examples_in_batch
+)
 from logger import logger
 
 
@@ -162,6 +166,21 @@ class DirectPreferenceOptimizationDataLoader:
             batch = next(self._iterator)
         self.samples_consumed += batch[0].size(0)
         return batch
+
+    def next_validation_batch(self):
+        batch = self.next_batch()
+        num_valid_rows = get_num_valid_examples_in_batch(
+            num_examples=self.num_examples(),
+            ddp_rank=self.ddp_rank,
+            ddp_world_size=self.ddp_world_size,
+            samples_consumed=self.samples_consumed,
+            batch_size=batch[0].size(0)
+        )
+        if num_valid_rows == 0:
+            return batch, False
+        if num_valid_rows < batch[0].size(0):
+            batch = tuple(tensor[:num_valid_rows] for tensor in batch)
+        return batch, True
 
     def reset(self):
         self.samples_consumed = 0
