@@ -273,3 +273,6 @@ class PretrainingDataLoader:
 
         # None here is because we dont need attention mask.
         return x, y, None
+
+    def next_validation_batch(self):
+        return self.next_batch(), True
