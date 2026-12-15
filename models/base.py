@@ -39,6 +39,12 @@ class BaseModel(nn.Module, ABC):
     def get_named_trainable_parameters(self):
         return [(n, p) for n, p in self.named_parameters() if p.requires_grad]
 
+    def enable_metrics(self) -> None:
+        pass
+
+    def disable_metrics(self) -> None:
+        pass
+
     def prepare_metrics(self) -> None:
         pass
 
