@@ -78,6 +78,8 @@ def _make_trainer(stage, rank, world_size, batch_size):
     trainer.task_assets = SimpleNamespace(reference_model=_ToyModel(reference=True))
     trainer.prepare_model_specific_metrics = lambda: None
     trainer.collect_model_specific_metrics = lambda: {}
+    trainer.enable_model_specific_metrics = lambda: None
+    trainer.disable_model_specific_metrics = lambda: None
     return trainer
 
 def _validate(stage, world_size, batch_size):

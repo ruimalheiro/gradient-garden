@@ -200,7 +200,7 @@ class MoEFeedForward(nn.Module):
         self.acc_p_sum.add_(p.to(torch.float32) * n_tokens)
         self.acc_tokens.add_(n_tokens)
 
-    def forward(self, x, router_stats_mask, router_loss_mask=None):
+    def forward(self, x, router_loss_mask=None, *, router_stats_mask=None):
         B, S, D = x.shape
         x_flat = x.reshape(B * S, D)
         y_flat = torch.zeros_like(x_flat)
@@ -339,7 +339,7 @@ class TransformerBlock(nn.Module):
         self.attention_norm = RMSNorm(config.dim, eps=config.norm_eps)
         self.ffn_norm = RMSNorm(config.dim, eps=config.norm_eps)
 
-    def forward(self, x, rope_freqs, router_stats_mask=None, mask=None, router_loss_mask=None, layer_k_cache=None, layer_v_cache=None, start_position: int = 0):
+    def forward(self, x, rope_freqs, mask=None, router_loss_mask=None, layer_k_cache=None, layer_v_cache=None, start_position: int = 0, *, router_stats_mask=None):
         hidden_state = x + self.attention(
             self.attention_norm(x),
             rope_freqs,
@@ -350,8 +350,8 @@ class TransformerBlock(nn.Module):
         )
         ff, aux = self.feed_forward(
             self.ffn_norm(hidden_state),
-            router_stats_mask,
-            router_loss_mask
+            router_loss_mask,
+            router_stats_mask=router_stats_mask
         )
         output = hidden_state + ff
         return output, aux
@@ -547,12 +547,12 @@ class TendrilMoETransformer(BaseModel):
             hidden_state, aux = layer(
                 hidden_state,
                 rope_freqs,
-                attention_mask,
                 attn_mask,
                 router_loss_mask,
                 layer_k_cache=layer_k_cache,
                 layer_v_cache=layer_v_cache,
-                start_position=start_position
+                start_position=start_position,
+                router_stats_mask=attention_mask
             )
             if aux is not None:
                 aux_loss_total = aux_loss_total + aux
