@@ -200,7 +200,7 @@ class MoEFeedForward(nn.Module):
         self.acc_p_sum.add_(p.to(torch.float32) * n_tokens)
         self.acc_tokens.add_(n_tokens)
 
-    def forward(self, x, router_loss_mask=None):
+    def forward(self, x, router_loss_mask=None, *, router_stats_mask=None):
         B, S, D = x.shape
         x_flat = x.reshape(B * S, D)
         y_flat = torch.zeros_like(x_flat)
@@ -226,14 +226,10 @@ class MoEFeedForward(nn.Module):
             )
 
             if flat_mask.numel() != B * S:
-                raise ValueError(
-                    'router_loss_mask must have one entry per input token'
-                )
+                raise ValueError('router_loss_mask must have one entry per input token')
 
             if not flat_mask.any().item():
-                raise ValueError(
-                    'MoE auxiliary loss has no valid supervised tokens'
-                )
+                raise ValueError('MoE auxiliary loss has no valid supervised tokens')
 
             aux_logits = logits[flat_mask]
             aux_top_k_index = top_k_index[flat_mask]
@@ -255,8 +251,23 @@ class MoEFeedForward(nn.Module):
         # COMPUTE STATS
         if self.compute_stats:
             with torch.no_grad():
-                full_p = F.softmax(logits, dim=-1, dtype=x_flat.dtype).mean(dim=0)
-                self._accumulate_stats(top_k_index, full_topk_counts_i64, full_p)
+                stats_logits = logits
+                stats_tok_index = top_k_index
+                stats_topk_counts_i64 = full_topk_counts_i64
+
+                if router_stats_mask is not None:
+                    router_stats_mask = router_stats_mask.bool().reshape(-1).to(device=logits.device)
+                    stats_logits = logits[router_stats_mask]
+                    stats_tok_index = top_k_index[router_stats_mask]
+
+                    stats_topk_counts_i64 = torch.bincount(
+                        stats_tok_index.reshape(-1),
+                        minlength=self.num_experts,
+                    ).to(torch.int64)
+
+                if stats_logits.size(0) > 0:
+                    stats_p = F.softmax(stats_logits, dim=-1, dtype=x_flat.dtype).mean(dim=0)
+                    self._accumulate_stats(stats_tok_index, stats_topk_counts_i64, stats_p)
 
         # PERFORMANCE
         flat_top_k_index = top_k_index.reshape(-1)
@@ -329,7 +340,7 @@ class TransformerBlock(nn.Module):
         self.attention_norm = RMSNorm(config.dim, eps=config.norm_eps)
         self.ffn_norm = RMSNorm(config.dim, eps=config.norm_eps)
 
-    def forward(self, x, rope_freqs, mask=None, router_loss_mask=None, layer_k_cache=None, layer_v_cache=None, start_position: int = 0):
+    def forward(self, x, rope_freqs, mask=None, router_loss_mask=None, layer_k_cache=None, layer_v_cache=None, start_position: int = 0, *, router_stats_mask=None):
         hidden_state = x + self.attention(
             self.attention_norm(x),
             rope_freqs,
@@ -340,7 +351,8 @@ class TransformerBlock(nn.Module):
         )
         ff, aux = self.feed_forward(
             self.ffn_norm(hidden_state),
-            router_loss_mask
+            router_loss_mask,
+            router_stats_mask=router_stats_mask
         )
         output = hidden_state + ff
         return output, aux
@@ -445,6 +457,12 @@ class TendrilMoETransformer(BaseModel):
             if isinstance(m, MoEFeedForward):
                 m.compute_stats = enabled
 
+    def enable_metrics(self):
+        self.set_moe_stats(True)
+
+    def disable_metrics(self):
+        self.set_moe_stats(False)
+
     def prepare_metrics(self):
         self.set_moe_stats(True)
         for m in self.modules():
@@ -492,12 +510,15 @@ class TendrilMoETransformer(BaseModel):
             raise ValueError('current kv cache only supports 1 token decoding')
 
         attn_mask = None
+        router_stats_mask = None
         if attention_mask is not None:
             attention_mask = attention_mask.to(hidden_state.device)
 
             # adjust K length for the mask when using kv_cache
             k_length = start_position + sequence_length if kv_cache is not None else sequence_length
             attention_mask = attention_mask[:, :k_length]
+
+            router_stats_mask = attention_mask[:, -sequence_length:]
 
             if (attention_mask != 1).any():
                 # only create mask if attention_mask is passed
@@ -534,7 +555,8 @@ class TendrilMoETransformer(BaseModel):
                 router_loss_mask,
                 layer_k_cache=layer_k_cache,
                 layer_v_cache=layer_v_cache,
-                start_position=start_position
+                start_position=start_position,
+                router_stats_mask=router_stats_mask
             )
             if aux is not None:
                 aux_loss_total = aux_loss_total + aux

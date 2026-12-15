@@ -1193,6 +1193,12 @@ class Trainer:
             pbar=pbar
         )
 
+    def enable_model_specific_metrics(self):
+        get_model(self.model).enable_metrics()
+
+    def disable_model_specific_metrics(self):
+        get_model(self.model).disable_metrics()
+
     def prepare_model_specific_metrics(self):
         get_model(self.model).prepare_metrics()
 
@@ -1225,7 +1231,12 @@ class Trainer:
             validation_steps = len(self.val_loader)
 
         for _ in tqdm(range(validation_steps), 'Validating', disable=not is_master_process, leave=False):
+            self.enable_model_specific_metrics()
+
             batch, contributes_to_validation = self.val_loader.next_validation_batch()
+            if not contributes_to_validation:
+                self.disable_model_specific_metrics()
+
             output = self.task.validation_step(self.model, batch, self.task_assets)
             loss = output.loss
             n_valid = output.n_valid
