@@ -90,12 +90,21 @@ class DirectPreferenceOptimizationDataLoader:
                 if (rejected_target_labels != self.ignore_index).sum().item() == 0:
                     raise ValueError(f'No rejected labels before truncation in collate example {i}: {e}')
 
-                if chosen_input_ids.numel() > sequence_length:
-                    chosen_input_ids = chosen_input_ids[-sequence_length:]
-                    chosen_target_labels = chosen_target_labels[-sequence_length:]
-                if rejected_input_ids.numel() > sequence_length:
-                    rejected_input_ids = rejected_input_ids[-sequence_length:]
-                    rejected_target_labels = rejected_target_labels[-sequence_length:]
+                longest = max(chosen_input_ids.numel(), rejected_input_ids.numel())
+                trim = max(0, longest - sequence_length)
+
+                if trim > 0:
+                    if trim >= len(e['prompt_input_ids']):
+                        raise ValueError(
+                            f'Cannot truncate DPO pair without removing the entire prompt. '
+                            f'Prompt length: {len(e["prompt_input_ids"])}, required trim: {trim}, sequence length: {sequence_length}. '
+                            f'Increase the training sequence length or prepare the dataset again using the current sequence length.'
+                        )
+
+                    chosen_input_ids = chosen_input_ids[trim:]
+                    chosen_target_labels = chosen_target_labels[trim:]
+                    rejected_input_ids = rejected_input_ids[trim:]
+                    rejected_target_labels = rejected_target_labels[trim:]
 
                 if (chosen_input_ids != int(pad_id)).sum().item() == 0:
                     raise ValueError(f'Chosen input ids after truncation are all pad tokens in collate example {i}: {e}')
