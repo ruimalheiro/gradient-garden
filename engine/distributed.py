@@ -60,7 +60,7 @@ def prepare_model_for_ddp(model, ddp_local_rank):
 def prepare_model_for_fsdp(model, ddp_local_rank, fsdp_precision):
     ddp = int(os.environ.get('RANK', -1)) != -1
     if ddp:
-        for block in model.layers:
+        for block in model.get_transformer_blocks():
             fully_shard(block, reshard_after_forward=True, mp_policy=fsdp_precision)
         fully_shard(model, reshard_after_forward=False, mp_policy=fsdp_precision)
     return model

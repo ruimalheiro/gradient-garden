@@ -387,7 +387,7 @@ class Trainer:
                 scaler=None,
                 model_dtype=torch.float32,
                 autocast_dtype=torch.float32,
-                fsdp_mp=None
+                fsdp_mp=MixedPrecisionPolicy()
             )
         else:
             raise ValueError('Invalid training precision')

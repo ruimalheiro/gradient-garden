@@ -268,6 +268,9 @@ class TendrilTransformer(BaseModel):
     def get_output_embeddings(self):
         return self.output
 
+    def get_transformer_blocks(self):
+        return self.layers
+
     def forward(
         self,
         input_ids,
