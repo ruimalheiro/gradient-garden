@@ -65,18 +65,20 @@ class HFModelWrapper(BaseModel):
     def get_transformer_blocks(self):
         ''' Note: This approach is not guaranteed to work for all downloaded architectures.
         '''
-        blocks = []
+        candidates = []
         decoder = self.inner.get_decoder()
 
         for component in decoder.children():
             if isinstance(component, nn.ModuleList) and len(component) == self.n_layers:
-                for module in component:
-                    blocks.append(module)
+                candidates.append(component)
 
-        if not blocks:
+        if not candidates:
             raise ValueError('Could not extract any transformer block.')
 
-        return blocks
+        if len(candidates) != 1:
+            raise ValueError(f'Expected exactly one transformer block container, found {len(candidates)}.')
+
+        return candidates[0]
 
     def forward(self, input_ids, labels=None, attention_mask=None, **kwargs):
         out = self.inner(input_ids=input_ids, attention_mask=attention_mask, **kwargs)

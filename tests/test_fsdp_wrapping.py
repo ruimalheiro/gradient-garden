@@ -105,3 +105,22 @@ def test_fp32_fsdp_uses_full_precision_for_blocks_and_root(tmp_path, monkeypatch
         assert isinstance(policy, MixedPrecisionPolicy)
         assert policy.param_dtype in (None, torch.float32)
         assert policy.reduce_dtype in (None, torch.float32)
+
+@pytest.mark.parametrize('case', ['missing', 'ambiguous'])
+def test_hf_fsdp_requires_one_matching_block_list(monkeypatch, case):
+    model = _make_model(monkeypatch, 'llama')
+    decoder = model.inner.get_decoder()
+    if case == 'missing':
+        decoder.layers = torch.nn.ModuleList()
+    else:
+        # A second direct child can have the same length as the decoder stack.
+        # Matching the configured depth alone cannot distinguish these lists.
+        decoder.extra = torch.nn.ModuleList([torch.nn.Identity() for _ in range(model.n_layers)])
+
+    shard = Mock()
+    monkeypatch.setenv('RANK', '0')
+    monkeypatch.setattr('engine.distributed.fully_shard', shard)
+
+    with pytest.raises(ValueError):
+        prepare_model_for_fsdp(model, ddp_local_rank=0, fsdp_precision=MixedPrecisionPolicy())
+    shard.assert_not_called()
