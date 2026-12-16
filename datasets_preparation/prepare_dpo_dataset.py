@@ -28,41 +28,7 @@ from recipes.config import MixStrategy
 from logger import logger
 
 
-#### ADAPTERS
-def adapt_anthropic_hh_rlhf(doc, transforms):
-    def extract_interactions(text):
-        conversation = []
-        assistant_statements = []
-
-        role_re = re.compile(
-            r'(?:^|\n\n)(Human|Assistant): (.*?)(?=\n\n(?:Human|Assistant): |\Z)',
-            re.DOTALL,
-        )
-
-        for role, content in role_re.findall(text):
-            role = 'user' if role.lower() == 'human' else 'assistant'
-
-            conversation.append({
-                'role': role,
-                'content': content
-            })
-
-            if role == 'assistant':
-                assistant_statements.append(content)
-
-        return conversation, assistant_statements
-
-    chosen_conversation, chosen_assistant = extract_interactions(doc['chosen'])
-    _, rejected_assistant = extract_interactions(doc['rejected'])
-
-    prompt = chosen_conversation[:-1]
-
-    return {'prompt': prompt, 'chosen': chosen_assistant[-1], 'rejected': rejected_assistant[-1] }
-
-def adapt_ultrafeedback_binarized(doc, transforms):
-    chosen = doc['chosen']
-    rejected = doc['rejected']
-
+def combine_adapter_response_structure(chosen, rejected):
     if not chosen or not rejected:
         return {'prompt': [], 'chosen': '', 'rejected': ''}
 
@@ -83,6 +49,36 @@ def adapt_ultrafeedback_binarized(doc, transforms):
         'chosen': chosen[-1]['content'],
         'rejected': rejected[-1]['content']
     }
+
+#### ADAPTERS
+def adapt_anthropic_hh_rlhf(doc, transforms):
+    def extract_interactions(text):
+        conversation = []
+
+        role_re = re.compile(
+            r'(?:^|\n\n)(Human|Assistant): (.*?)(?=\n\n(?:Human|Assistant): |\Z)',
+            re.DOTALL,
+        )
+
+        for role, content in role_re.findall(text):
+            role = 'user' if role.lower() == 'human' else 'assistant'
+
+            conversation.append({
+                'role': role,
+                'content': content
+            })
+
+        return conversation
+
+    chosen = extract_interactions(doc['chosen'])
+    rejected = extract_interactions(doc['rejected'])
+    return combine_adapter_response_structure(chosen, rejected)
+
+def adapt_ultrafeedback_binarized(doc, transforms):
+    chosen = doc['chosen']
+    rejected = doc['rejected']
+    return combine_adapter_response_structure(chosen, rejected)
+
 
 #### SUPPORTED DATASETS
 SUPPORTED_HF_DATASETS = {
