@@ -30,6 +30,10 @@ class BaseModel(nn.Module, ABC):
     def get_output_embeddings(self):
         ...
 
+    @abstractmethod
+    def get_transformer_blocks(self):
+        ...
+
     def get_total_parameters_count(self) -> int:
         return sum(p.numel() for p in self.parameters())
 

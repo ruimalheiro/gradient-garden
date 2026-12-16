@@ -368,7 +368,7 @@ class Trainer:
                 fsdp_mp=MixedPrecisionPolicy(
                     param_dtype=torch.bfloat16,
                     reduce_dtype=torch.float32
-                ) if self.config.runtime.use_fsdp else None
+                ) if self.config.runtime.use_fsdp else MixedPrecisionPolicy()
             )
         elif self.config.runtime.training_precision == TrainingPrecision.FP16:
             self.precision_ctx = PrecisionContext(
@@ -379,7 +379,7 @@ class Trainer:
                 fsdp_mp=MixedPrecisionPolicy(
                     param_dtype=torch.float16,
                     reduce_dtype=torch.float32
-                ) if self.config.runtime.use_fsdp else None
+                ) if self.config.runtime.use_fsdp else MixedPrecisionPolicy()
             )
         elif self.config.runtime.training_precision == TrainingPrecision.FP32:
             self.precision_ctx = PrecisionContext(
@@ -387,7 +387,7 @@ class Trainer:
                 scaler=None,
                 model_dtype=torch.float32,
                 autocast_dtype=torch.float32,
-                fsdp_mp=None
+                fsdp_mp=MixedPrecisionPolicy()
             )
         else:
             raise ValueError('Invalid training precision')

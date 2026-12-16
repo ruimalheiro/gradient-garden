@@ -457,6 +457,9 @@ class TendrilMoETransformer(BaseModel):
     def get_output_embeddings(self):
         return self.output
 
+    def get_transformer_blocks(self):
+        return self.layers
+
     def set_moe_stats(self, enabled):
         for m in self.modules():
             if isinstance(m, MoEFeedForward):
