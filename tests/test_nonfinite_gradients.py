@@ -182,3 +182,27 @@ def test_fp16_skips_both_optimizers_when_one_overflows(tmp_path, monkeypatch, ba
     assert all(torch.isfinite(p).all() for p in trainer.model.parameters())
     for name, p in probes.items():
         assert not torch.equal(p, before_recovery[name]), f'{name} did not resume updating weights'
+
+def test_fp16_recovers_after_three_consecutive_overflows(tmp_path, monkeypatch):
+    config = GlobalConfig()
+    config.training.stop_after_consecutive_nonfinite_updates = 3
+    trainer = _make_trainer(tmp_path, monkeypatch, TrainingPrecision.FP16, config=config)
+    scaler = trainer.precision_ctx.scaler
+    weight = trainer.model.get_input_embeddings().weight
+    before = weight.detach().clone()
+
+    # Force overflow independently of the hardware's numerical range.
+    for step in range(3):
+        trainer.trainer_state.current_step = step
+        scale_before = scaler.get_scale()
+        _run_with_bad_gradient(trainer, float('inf'))
+        assert scaler.get_scale() < scale_before
+        torch.testing.assert_close(weight, before, rtol=0, atol=0)
+        assert not trainer.trainer_state.should_stop
+
+    assert trainer.trainer_state.consecutive_nonfinite_updates == 0
+    trainer.trainer_state.current_step = 3
+    trainer.run_train(pbar=None)
+    assert trainer.optimizers.adamw.state[weight]['step'].item() == 1
+    assert torch.isfinite(weight).all()
+    assert not torch.equal(weight, before)
