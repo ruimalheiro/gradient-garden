@@ -1144,20 +1144,23 @@ class Trainer:
 
         scheduler_metadata = self.update_optimizers_lr()
 
-        if scaler is None and not torch.isfinite(norm).item():
-            self.trainer_state.consecutive_nonfinite_updates += 1
+        if not torch.isfinite(norm).item():
             logger.warning(
                 f'Skipping optimizer update at training step {self.trainer_state.current_step}. '
                 f'Gradient norm before clipping was {norm.item()}. '
                 f'Discarding gradients from {int(tokens_processed_sum.item()):,} tokens.',
                 pbar=pbar,
             )
-            if self.trainer_state.consecutive_nonfinite_updates >= self.config.training.stop_after_consecutive_nonfinite_updates:
-                self.trainer_state.should_stop = True
-                logger.warning(
-                    f'Stopping training after {self.trainer_state.consecutive_nonfinite_updates} consecutive non-finite gradient norms.',
-                    pbar=pbar,
-                )
+            if scaler:
+                scaler.update()
+            else:
+                self.trainer_state.consecutive_nonfinite_updates += 1
+                if self.trainer_state.consecutive_nonfinite_updates >= self.config.training.stop_after_consecutive_nonfinite_updates:
+                    self.trainer_state.should_stop = True
+                    logger.warning(
+                        f'Stopping training after {self.trainer_state.consecutive_nonfinite_updates} consecutive non-finite gradient norms.',
+                        pbar=pbar,
+                    )
         else:
             self.trainer_state.consecutive_nonfinite_updates = 0
             self.optimizers_steps(scaler)

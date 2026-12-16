@@ -5,7 +5,6 @@ import torch
 from copy import deepcopy
 from types import SimpleNamespace
 from config import DeviceType, GlobalConfig, ModelConfig, TrainingPrecision
-from engine.optim import Optimizers
 from engine.trainer import Trainer
 from recipes.config import load_recipe
 
@@ -42,7 +41,8 @@ def _make_trainer(tmp_path, monkeypatch, precision, checkpoint=None, config=None
         trainer.build_model()
     trainer.build_data_loaders()
     trainer.build_task()
-    trainer.optimizers = Optimizers(adamw=torch.optim.AdamW(trainer.model.parameters()))
+    trainer.build_optimizer_plan()
+    trainer.build_optimizers()
     trainer.wandb = SimpleNamespace(run_id=None)
     trainer.resolve_checkpoint()
     trainer.resolve_optimizers_checkpoint()
@@ -50,13 +50,16 @@ def _make_trainer(tmp_path, monkeypatch, precision, checkpoint=None, config=None
     monkeypatch.setattr(trainer, 'log_step_metrics', lambda **kwargs: None)
     return trainer
 
-def _run_with_bad_gradient(trainer, value):
+def _run_with_bad_gradient(trainer, value, parameter=None):
+    if parameter is None:
+        parameter = trainer.model.get_input_embeddings().weight
+
     def corrupt_one_gradient(grad):
         grad = grad.clone()
         grad[1, 0] = value
         return grad
 
-    with trainer.model.get_input_embeddings().weight.register_hook(corrupt_one_gradient):
+    with parameter.register_hook(corrupt_one_gradient):
         trainer.run_train(pbar=None)
 
 @pytest.mark.parametrize(
@@ -143,3 +146,63 @@ def test_recipe_can_stop_on_first_bad_update(tmp_path, monkeypatch):
     _run_with_bad_gradient(trainer, float('inf'))
     assert trainer.trainer_state.should_stop
     assert not trainer.optimizers.adamw.state
+
+@pytest.mark.parametrize('bad_optimizer', ['adamw', 'muon'])
+@pytest.mark.parametrize('bad_gradient', [float('inf'), float('nan')], ids=['inf', 'nan'])
+def test_fp16_skips_both_optimizers_when_one_overflows(tmp_path, monkeypatch, bad_optimizer, bad_gradient):
+    config = GlobalConfig()
+    config.optimizers.muon.enabled = True
+    trainer = _make_trainer(tmp_path, monkeypatch, TrainingPrecision.FP16, config=config)
+    scaler = trainer.precision_ctx.scaler
+    optimizers = {'adamw': trainer.optimizers.adamw, 'muon': trainer.optimizers.muon}
+
+    # A clean step initializes AdamW moments and Muon momentum. Even a zero
+    # gradient can then move weights if either optimizer accidentally steps.
+    trainer.run_train(pbar=None)
+    assert all(optimizer.state for optimizer in optimizers.values())
+    weights_before = deepcopy(trainer.model.state_dict())
+    states_before = {name: deepcopy(opt.state_dict()['state']) for name, opt in optimizers.items()}
+    scale_before = scaler.get_scale()
+
+    # Only one optimizer sees a non-finite gradient during unscale.
+    trainer.trainer_state.current_step += 1
+    probes = {name: opt.param_groups[0]['params'][0] for name, opt in optimizers.items()}
+    _run_with_bad_gradient(trainer, bad_gradient, probes[bad_optimizer])
+
+    assert not trainer.trainer_state.should_stop
+    assert scaler.get_scale() < scale_before
+    torch.testing.assert_close(trainer.model.state_dict(), weights_before, rtol=0, atol=0)
+    for name, optimizer in optimizers.items():
+        torch.testing.assert_close(optimizer.state_dict()['state'], states_before[name], rtol=0, atol=0)
+
+    # Both optimizers must be able to update on the next clean batch.
+    trainer.trainer_state.current_step += 1
+    before_recovery = {name: p.detach().clone() for name, p in probes.items()}
+    trainer.run_train(pbar=None)
+    assert all(torch.isfinite(p).all() for p in trainer.model.parameters())
+    for name, p in probes.items():
+        assert not torch.equal(p, before_recovery[name]), f'{name} did not resume updating weights'
+
+def test_fp16_recovers_after_three_consecutive_overflows(tmp_path, monkeypatch):
+    config = GlobalConfig()
+    config.training.stop_after_consecutive_nonfinite_updates = 3
+    trainer = _make_trainer(tmp_path, monkeypatch, TrainingPrecision.FP16, config=config)
+    scaler = trainer.precision_ctx.scaler
+    weight = trainer.model.get_input_embeddings().weight
+    before = weight.detach().clone()
+
+    # Force overflow independently of the hardware's numerical range.
+    for step in range(3):
+        trainer.trainer_state.current_step = step
+        scale_before = scaler.get_scale()
+        _run_with_bad_gradient(trainer, float('inf'))
+        assert scaler.get_scale() < scale_before
+        torch.testing.assert_close(weight, before, rtol=0, atol=0)
+        assert not trainer.trainer_state.should_stop
+
+    assert trainer.trainer_state.consecutive_nonfinite_updates == 0
+    trainer.trainer_state.current_step = 3
+    trainer.run_train(pbar=None)
+    assert trainer.optimizers.adamw.state[weight]['step'].item() == 1
+    assert torch.isfinite(weight).all()
+    assert not torch.equal(weight, before)
