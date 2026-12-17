@@ -633,6 +633,7 @@ class Trainer:
         logger.section('LoRA Configuration')
         if self.config.lora.target_modules is None:
             target_modules = supported
+            self.config.lora.target_modules = sorted(target_modules)
             logger.warning(f'LoRA "target_modules" was not specified in the config. Using all supported: {supported}')
         elif len(self.config.lora.target_modules) == 0:
             raise ValueError('"lora.target_modules" cannot be empty.')
