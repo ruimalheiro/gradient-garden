@@ -107,6 +107,7 @@ from utils import (
     get_architecture_name
 )
 from contextlib import nullcontext
+from models.compatibility import validate_model_compatibility
 
 
 class Trainer:
@@ -164,6 +165,9 @@ class Trainer:
 
     def validate_common_config(self):
         config = self.config
+
+        # validate tokenizer/model compatibility
+        validate_model_compatibility(config=config)
 
         # device type
         if self.config.runtime.device_type not in (DeviceType.CPU, DeviceType.CUDA):

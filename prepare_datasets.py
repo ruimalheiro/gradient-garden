@@ -19,6 +19,7 @@ from datasets_preparation.prepare_instruct_dataset import prepare_instruct_datas
 from datasets_preparation.prepare_dpo_dataset import prepare_dpo_dataset
 from datasets_preparation.prepare_recipe_data import prepare_recipe_data
 from engine.workload_estimation import estimate_workload_tokens_from_config
+from models.compatibility import validate_model_compatibility
 
 
 if __name__ == '__main__':
@@ -84,6 +85,9 @@ if __name__ == '__main__':
             parser.error('--estimate-token-target is not supported for DPO.')
         estimate_workload_tokens_from_config(config=cfg)
         sys.exit(0)
+
+    # validate tokenizer/model compatibility
+    validate_model_compatibility(config=cfg)
 
     num_proc = get_max_number_of_cpu_processes(cfg)
     logger.info(f'Number of CPU processes: {num_proc}\n')
