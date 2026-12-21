@@ -251,9 +251,6 @@ def prepare_pretraining_dataset(
     if not isinstance(shard_size, int) or shard_size <= 0:
         raise ValueError('Pretraining requires a positive integer in data.datasets_common_settings.shard_size.')
 
-    if not isinstance(shard_size, int) or shard_size <= 0:
-        raise ValueError('Pretraining requires a positive integer in data.datasets_common_settings.shard_size.')
-
     train_mix_target_tokens = common_settings.get('target_tokens')
     if train_mix_target_tokens is not None:
         train_mix_target_tokens = int(train_mix_target_tokens)

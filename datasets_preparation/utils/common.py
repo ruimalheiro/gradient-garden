@@ -31,7 +31,6 @@ def assert_common_structure_and_extract(datasets_mix, supported_datasets):
     # Validate common settings if present.
     common_settings = datasets_mix.get('datasets_common_settings', {})
 
-    shard_size = None
     target_tokens = None
     validation_ratio = None
 
