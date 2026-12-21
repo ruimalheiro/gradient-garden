@@ -38,9 +38,6 @@ def assert_common_structure_and_extract(datasets_mix, supported_datasets):
     assert 'mix_strategy' in common_settings, 'common_settings.mix_strategy is required'
     mix_strategy = common_settings['mix_strategy']
 
-    if 'shard_size' in common_settings:
-        shard_size = common_settings['shard_size']
-        assert shard_size is None or int(shard_size) > 0, 'datasets_common_settings.shard_size must be > 0'
     if 'target_tokens' in common_settings:
         target_tokens = common_settings['target_tokens']
         assert target_tokens is None or isinstance(target_tokens, int), 'datasets_common_settings.target_tokens must be an integer'

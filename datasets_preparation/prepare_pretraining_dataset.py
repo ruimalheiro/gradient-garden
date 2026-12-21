@@ -245,8 +245,11 @@ def prepare_pretraining_dataset(
     seed, common_settings, valid_datasets, probabilities = assert_common_structure_and_extract(datasets_mix, SUPPORTED_HF_DATASETS)
 
     assert 'datasets_common_settings' in datasets_mix
-    assert 'shard_size' in datasets_mix['datasets_common_settings']
-    shard_size = datasets_mix['datasets_common_settings']['shard_size']
+
+    shard_size = common_settings.get('shard_size')
+
+    if not isinstance(shard_size, int) or shard_size <= 0:
+        raise ValueError('Pretraining requires a positive integer in data.datasets_common_settings.shard_size.')
 
     if not isinstance(shard_size, int) or shard_size <= 0:
         raise ValueError('Pretraining requires a positive integer in data.datasets_common_settings.shard_size.')
