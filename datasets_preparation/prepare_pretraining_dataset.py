@@ -12,7 +12,6 @@ from datasets_preparation.utils.common import (
 from datasets_preparation.utils.state import PreparationState
 from datasets_preparation.utils.shard_writer import shard_and_tokenize
 from datasets_preparation.utils.dataset_wrapper import DatasetSourceWrapper, DatasetWrapper
-from datasets_preparation.default_mixes import DEFAULT_PRETRAINING_MIX
 from recipes.config import MixStrategy
 from utils import load_json_file
 from logger import logger
@@ -240,15 +239,17 @@ def prepare_pretraining_dataset(
     datasets_mix,
     num_proc
 ):
-    datasets_mix = copy.deepcopy(datasets_mix) if datasets_mix else copy.deepcopy(DEFAULT_PRETRAINING_MIX)
+    datasets_mix = copy.deepcopy(datasets_mix)
+
+    #### VERIFY MIX FILE STRUCTURE
+    seed, common_settings, valid_datasets, probabilities = assert_common_structure_and_extract(datasets_mix, SUPPORTED_HF_DATASETS)
 
     assert 'datasets_common_settings' in datasets_mix
     assert 'shard_size' in datasets_mix['datasets_common_settings']
     shard_size = datasets_mix['datasets_common_settings']['shard_size']
-    assert isinstance(shard_size, int)
 
-    #### VERIFY MIX FILE STRUCTURE
-    seed, common_settings, valid_datasets, probabilities = assert_common_structure_and_extract(datasets_mix, SUPPORTED_HF_DATASETS)
+    if not isinstance(shard_size, int) or shard_size <= 0:
+        raise ValueError('Pretraining requires a positive integer in data.datasets_common_settings.shard_size.')
 
     train_mix_target_tokens = common_settings.get('target_tokens')
     if train_mix_target_tokens is not None:

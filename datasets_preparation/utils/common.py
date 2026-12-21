@@ -21,6 +21,9 @@ def make_source_key(ds_id, name):
 def assert_common_structure_and_extract(datasets_mix, supported_datasets):
     ''' Validates common file structure and extracts seed, common dataset settings, valid datasets and probabilities (normalized weight distribution)
     '''
+    if not datasets_mix or not datasets_mix.get('datasets'):
+        raise ValueError('Training data preparation requires a non empty data.datasets mix in the recipe.')
+
     assert 'seed' in datasets_mix
     seed = datasets_mix['seed']
     assert isinstance(seed, int)

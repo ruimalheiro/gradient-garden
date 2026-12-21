@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field, ConfigDict
 from pydantic_settings import BaseSettings
 from enum import Enum
 from typing import Any, Annotated, Literal
-from logger import logger
 
 
 class RunConfig(BaseModel):
@@ -288,32 +287,3 @@ class GlobalConfig(BaseModel):
         os.environ['HF_HOME'] = self.third_party.hf_home
         os.environ['HF_DATASETS_CACHE'] = f'{self.third_party.hf_home}/datasets'
         os.environ['HF_HUB_CACHE'] = f'{self.third_party.hf_home}/hub'
-
-def load_config(config_path) -> GlobalConfig:
-    if config_path is None:
-        logger.warning('Configuration not provided... using defaults.')
-        return GlobalConfig()
-
-    config_path = Path(config_path)
-
-    if not config_path.exists():
-        raise FileNotFoundError(f'Provided config path does not exist: {config_path}')
-
-    if not config_path.is_file():
-        raise FileNotFoundError(f'Provided config path is not a file: {config_path}')
-
-    if config_path.suffix not in {'.yaml', '.yml'}:
-        raise ValueError(f'Config file must be a .yaml or .yml file: {config_path}')
-
-    with config_path.open('r') as file:
-        config_data = yaml.safe_load(file) or {}
-
-    if not isinstance(config_data, dict):
-        raise ValueError(f'The provided yaml file or structure is invalid: {config_path}')
-
-    if not config_data:
-        raise ValueError(f'Config file cannot be empty: {config_path}')
-
-    loaded_config = GlobalConfig.model_validate(config_data)
-    logger.info(f'Configuration loaded from: {config_path}')
-    return loaded_config
