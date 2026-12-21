@@ -21,6 +21,9 @@ def make_source_key(ds_id, name):
 def assert_common_structure_and_extract(datasets_mix, supported_datasets):
     ''' Validates common file structure and extracts seed, common dataset settings, valid datasets and probabilities (normalized weight distribution)
     '''
+    if not datasets_mix or not datasets_mix.get('datasets'):
+        raise ValueError('Training data preparation requires a non empty data.datasets mix in the recipe.')
+
     assert 'seed' in datasets_mix
     seed = datasets_mix['seed']
     assert isinstance(seed, int)
@@ -28,16 +31,12 @@ def assert_common_structure_and_extract(datasets_mix, supported_datasets):
     # Validate common settings if present.
     common_settings = datasets_mix.get('datasets_common_settings', {})
 
-    shard_size = None
     target_tokens = None
     validation_ratio = None
 
     assert 'mix_strategy' in common_settings, 'common_settings.mix_strategy is required'
     mix_strategy = common_settings['mix_strategy']
 
-    if 'shard_size' in common_settings:
-        shard_size = common_settings['shard_size']
-        assert shard_size is None or int(shard_size) > 0, 'datasets_common_settings.shard_size must be > 0'
     if 'target_tokens' in common_settings:
         target_tokens = common_settings['target_tokens']
         assert target_tokens is None or isinstance(target_tokens, int), 'datasets_common_settings.target_tokens must be an integer'

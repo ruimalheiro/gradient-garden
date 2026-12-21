@@ -26,7 +26,6 @@ from datasets_preparation.utils.common import (
     SplitType
 )
 from utils import save_json_file
-from datasets_preparation.default_mixes import DEFAULT_INSTRUCT_MIX
 from datasets_preparation.synthetic.instruct.generator import build_instruct_dataset
 from recipes.config import MixStrategy
 from logger import logger
@@ -451,7 +450,7 @@ def prepare_instruct_dataset(
     datasets_mix,
     num_proc
 ):
-    datasets_mix = copy.deepcopy(datasets_mix) if datasets_mix else copy.deepcopy(DEFAULT_INSTRUCT_MIX)
+    datasets_mix = copy.deepcopy(datasets_mix)
 
     #### VERIFY MIX FILE STRUCTURE
     seed, common_settings, valid_datasets, probabilities = assert_common_structure_and_extract(
