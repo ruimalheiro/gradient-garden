@@ -14,6 +14,10 @@ def make_model(request, monkeypatch):
     config = ModelConfig(
         architecture=architecture, dim=16, n_layers=1, n_heads=2,
         n_kv_heads=1, multiple_of=8, max_seq_len=8,
+        hf_config=HFModelConfig(
+            model_name='tiny-llama',
+            random_init=True
+        ) if architecture == ModelArchitecture.HF_WRAPPER else None,
     )
     if architecture == ModelArchitecture.TENDRIL_MOE:
         config.moe = MoEConfig(num_experts=2, expert_dim=16, top_k=1)

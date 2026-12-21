@@ -4,6 +4,7 @@ import torch
 from types import SimpleNamespace
 from datasets_preparation.evals import prepare_arc_challenge_dataset as arc
 from evals.multiple_choice import estimate_best_candidate_index_from_logits, load_multiple_choice_eval_file
+from config import TokenizerConfig
 
 
 # ARC-Challenge validation item Mercury_7103565.
@@ -20,7 +21,7 @@ def prepare_arc(tmp_path, monkeypatch, tokenizer):
     paths = SimpleNamespace(arc_challenge_path=tmp_path, data_filename='data.jsonl')
     config = SimpleNamespace(
         paths=SimpleNamespace(evals=paths),
-        tokenizer=SimpleNamespace(checkpoint_path=None, huggingface_tokenizer=True),
+        tokenizer=TokenizerConfig(),
         prompts=SimpleNamespace(system_prompt=''),
         third_party=SimpleNamespace(hf_token=None),
     )
