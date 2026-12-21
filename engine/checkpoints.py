@@ -304,7 +304,7 @@ def load_shallow_hf_checkpoint_for_inference(hf_checkpoint_path: str, *, system_
     config.model.hf_config.model_name = hf_checkpoint_path
     config.prompts.system_prompt = system_prompt
     config.tokenizer.checkpoint_path = hf_checkpoint_path
-    config.tokenizer.prompt_format = TokenizerPromptFormat.HF_CHAT_TEMPLATE
+    config.tokenizer.prompt_format = TokenizerPromptFormat.HUGGING_FACE
 
     return HFCheckpointDataInference(config=GlobalConfig.model_validate(config))
 

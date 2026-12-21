@@ -7,13 +7,13 @@ from config import (
 # (ARCHITECTURE, MODEL_PATH, TOKENIZER_PATH, PROMPT_CHAT_TEMPLATE)
 SUPPORTED_COMBINATIONS = [
     (ModelArchitecture.TENDRIL, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.TENDRIL, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HF_CHAT_TEMPLATE),
+    (ModelArchitecture.TENDRIL, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HUGGING_FACE),
     (ModelArchitecture.TENDRIL_MOE, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.TENDRIL_MOE, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HF_CHAT_TEMPLATE),
+    (ModelArchitecture.TENDRIL_MOE, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HUGGING_FACE),
     (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M', 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M', 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HF_CHAT_TEMPLATE),
+    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M', 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HUGGING_FACE),
     (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct', TokenizerPromptFormat.HF_CHAT_TEMPLATE)
+    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct', TokenizerPromptFormat.HUGGING_FACE)
 ]
 
 def validate_model_compatibility(*, config: GlobalConfig):

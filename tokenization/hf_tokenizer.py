@@ -33,7 +33,7 @@ class HFTokenizer(BaseTokenizer):
         return self.model.decode(tokens, skip_special_tokens=skip_special_tokens)
 
     def encode_instruct_messages_inference(self, messages):
-        if self.prompt_format == TokenizerPromptFormat.HF_CHAT_TEMPLATE:
+        if self.prompt_format == TokenizerPromptFormat.HUGGING_FACE:
             return self.model.apply_chat_template(
                 messages,
                 tokenize=True,

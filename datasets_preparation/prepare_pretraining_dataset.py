@@ -280,7 +280,8 @@ def prepare_pretraining_dataset(
         'path': config.tokenizer.checkpoint_path,
         'system_prompt': config.prompts.system_prompt,
         'is_huggingface_tokenizer': config.tokenizer.huggingface_tokenizer,
-        'hf_token': config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None
+        'hf_token': config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None,
+        'prompt_format': config.tokenizer.prompt_format
     }
 
     shard_and_tokenize(

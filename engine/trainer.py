@@ -515,7 +515,8 @@ class Trainer:
             path=self.config.tokenizer.checkpoint_path,
             system_prompt=self.config.prompts.system_prompt,
             is_huggingface_tokenizer=self.config.tokenizer.huggingface_tokenizer,
-            hf_token=self.config.third_party.hf_token if self.config.tokenizer.huggingface_tokenizer else None
+            hf_token=self.config.third_party.hf_token if self.config.tokenizer.huggingface_tokenizer else None,
+            prompt_format=self.config.tokenizer.prompt_format
         )
 
     def build_model(self):

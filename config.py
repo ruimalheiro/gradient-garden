@@ -1,7 +1,7 @@
 import os
 
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 from pydantic_settings import BaseSettings
 from enum import Enum
 from typing import Any, Annotated, Literal
@@ -73,6 +73,12 @@ class ModelConfig(BaseModel):
     max_seq_len: int = 1024
     tied_embeddings: bool = False
     moe: MoEConfig | None = None
+
+    @model_validator(mode='after')
+    def check_dependency(self) -> 'ModelConfig':
+        if self.architecture == ModelArchitecture.HF_WRAPPER and self.hf_config is None:
+            raise ValueError(f'"hf_config" must be defined when architecture is set to {ModelArchitecture.HF_WRAPPER.value}')
+        return self
 
 class PromptConfig(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -153,7 +159,7 @@ class GenerationConfig(BaseModel):
 
 class TokenizerPromptFormat(str, Enum):
     GRADIENT_GARDEN = 'gradient_garden'
-    HF_CHAT_TEMPLATE = 'hf_chat_template'
+    HUGGING_FACE = 'hugging_face'
 
 class TokenizerConfig(BaseModel):
     model_config = ConfigDict(extra='forbid')
