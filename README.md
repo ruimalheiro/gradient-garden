@@ -1,8 +1,8 @@
 # Gradient Garden
 
-Gradient Garden is an open PyTorch codebase for machine learning research. It brings data preparation, model design, training and evaluation together so you can trace an experiment from its inputs to its results.
+Gradient Garden is an open source project for machine learning research. It brings together model design, data preparation, training and evaluation in a single codebase.
 
-The goal is to let researchers vary one part of an experiment while holding the others fixed. You might compare two architectures on the same task, change the training objective, or investigate what a frozen model has learned.
+The goal is to help researchers design and implement new models, test ideas through controlled experiments and understand how and why models learn. You might explore a new architecture, investigate the effects of a different training objective or study the representations learned by a model.
 
 [Currently supported](#currently-supported) - [Research direction](#research-direction) - [Setup](#setup) - [Contributing](#contributing)
 
