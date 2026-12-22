@@ -1,4 +1,5 @@
 from tokenization.base import BaseTokenizer
+from tokenization.prompt_templates import SUPPORTED_TRAINING_TEMPLATES
 from transformers import AutoTokenizer
 from config import TokenizerPromptFormat
 
@@ -31,6 +32,37 @@ class HFTokenizer(BaseTokenizer):
 
     def decode(self, tokens, skip_special_tokens=False):
         return self.model.decode(tokens, skip_special_tokens=skip_special_tokens)
+
+    def _encode_messages(self, messages, system_prompt, ignore_index):
+        if self.prompt_format == TokenizerPromptFormat.GRADIENT_GARDEN:
+            return super()._encode_messages(messages, system_prompt, ignore_index)
+
+        template = SUPPORTED_TRAINING_TEMPLATES.get(self.model.name_or_path)
+
+        if template is None:
+            raise ValueError(f'Unsupported native training template for {self.model.name_or_path}. You must add support under "tokenization.prompt_templates"')
+
+        encoded = self.model.apply_chat_template(
+            [{'role': 'system', 'content': system_prompt}, *messages],
+            chat_template=template,
+            tokenize=True,
+            add_generation_prompt=False,
+            return_assistant_tokens_mask=True,
+            return_dict=True
+        )
+
+        tokens = encoded['input_ids']
+        mask = encoded['assistant_masks']
+
+        if not any(mask):
+            raise ValueError('No assistant tokens were identified.')
+
+        labels = [
+            token if supervise else ignore_index
+            for token, supervise in zip(tokens, mask, strict=True)
+        ]
+
+        return tokens, labels[1:] + [ignore_index]
 
     def encode_instruct_messages_inference(self, messages):
         if self.prompt_format == TokenizerPromptFormat.HUGGING_FACE:
