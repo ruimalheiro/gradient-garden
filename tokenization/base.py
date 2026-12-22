@@ -159,7 +159,7 @@ class BaseTokenizer(ABC):
                 else 'user'
             )
 
-    def _encode_messages(messages, system_prompt, ignore_index):
+    def _encode_messages(self, messages, system_prompt, ignore_index):
         builder = PromptBuilder(self, ignore_index=ignore_index)
         builder.add_message('system', system_prompt)
 
