@@ -67,7 +67,7 @@ class HFModelWrapper(BaseModel):
 
     @classmethod
     def get_supported_tokenizers(cls, model_name=None):
-        return cls.SUPPORTED_TOKENIZERS.get(model_name, set())
+        return SUPPORTED_TOKENIZERS.get(model_name, set())
 
     def get_input_embeddings(self):
         return self.inner.get_input_embeddings()
