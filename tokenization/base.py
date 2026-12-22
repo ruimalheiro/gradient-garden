@@ -220,7 +220,7 @@ class BaseTokenizer(ABC):
 
             return tokens, labels
 
-        tokens, labels = self.encode_messages(conversation, system_prompt, ignore_index)
+        tokens, labels = self._encode_messages(conversation, system_prompt, ignore_index)
 
         if max_seq_len is not None and len(tokens) > max_seq_len:
             raise ValueError(
