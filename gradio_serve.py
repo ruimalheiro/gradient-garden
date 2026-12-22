@@ -55,7 +55,7 @@ class UI:
                 user_ready_message,
             ]
 
-            prompt_tokens = self.inspector.tokenizer.encode_instruct_messages_inference(candidate_messages)
+            prompt_tokens = self.inspector.tokenizer.encode_chat_prompt(candidate_messages)
             prompt_length = len(prompt_tokens)
 
             if prompt_length <= available_length:

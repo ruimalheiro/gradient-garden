@@ -65,7 +65,7 @@ class HFTokenizer(BaseTokenizer):
 
         return tokens, labels[1:] + [ignore_index]
 
-    def encode_instruct_messages_inference(self, messages):
+    def encode_chat_prompt(self, messages):
         if self.prompt_format == TokenizerPromptFormat.HUGGING_FACE:
             return self.model.apply_chat_template(
                 messages,
@@ -74,7 +74,7 @@ class HFTokenizer(BaseTokenizer):
                 return_dict=False,
             )
 
-        return super().encode_instruct_messages_inference(messages)
+        return super().encode_chat_prompt(messages)
 
     def _validate_assistant_boundaries(self, chat, tokens, mask):
         # This check can be expensive but ensures correctness.
@@ -86,7 +86,7 @@ class HFTokenizer(BaseTokenizer):
             raise ValueError('Expected one mask span per assistant turn.')
 
         for turn, start in zip(turns, starts, strict=True):
-            prefix = self.encode_instruct_messages_inference(chat[:turn])
+            prefix = self.encode_chat_prompt(chat[:turn])
 
             if tokens[:start] == prefix:
                 continue

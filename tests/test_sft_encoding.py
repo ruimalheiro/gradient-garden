@@ -87,7 +87,7 @@ def test_sft_none_system_prompt_uses_default(tokenizer):
     assert tokens[:len(expected_prefix)] == expected_prefix
 
 def test_inference_history_uses_eos_after_assistant_turn(tokenizer):
-    tokens = tokenizer.encode_instruct_messages_inference([
+    tokens = tokenizer.encode_chat_prompt([
         {'role': 'system', 'content': 'System instruction'},
         {'role': 'user', 'content': 'First question'},
         {'role': 'assistant', 'content': 'First answer'},

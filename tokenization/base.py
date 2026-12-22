@@ -93,7 +93,7 @@ class BaseTokenizer(ABC):
     def decode(self, ids):
         ...
 
-    def encode_instruct_messages_inference(self, messages):
+    def encode_chat_prompt(self, messages):
         builder = PromptBuilder(self, no_labels=True)
 
         for message in messages:
@@ -123,7 +123,7 @@ class BaseTokenizer(ABC):
             'content': text,
         })
 
-        return self.encode_instruct_messages_inference(messages)
+        return self.encode_chat_prompt(messages)
 
     def validate_conversation(
         self,
@@ -252,28 +252,23 @@ class BaseTokenizer(ABC):
         )
 
         def encode_prompt(messages):
-            prefix_builder = PromptBuilder(self, ignore_index=ignore_index)
-            prefix_builder.add_message('system', system_prompt)
-
-            for interaction in messages:
-                role = interaction['role']
-
-                prefix_builder.add_message(
-                    role,
-                    interaction['content'],
-                    supervise=False,
-                    end_turn=(role == 'assistant')
-                )
-
-            prefix_builder.add_assistant_prefix()
+            prompt_ids = self.encode_chat_prompt([{'role': 'system', 'content': system_prompt}, *messages])
 
             def build_answer(answer):
-                builder = prefix_builder.clone()
-                builder.push(builder.encode(answer), supervise=True)
-                builder.push([builder.eos_id], supervise=True)
-                return builder.build()
+                tokens, labels = self._encode_messages(
+                    [*messages, {'role': 'assistant', 'content': answer}],
+                    system_prompt,
+                    ignore_index
+                )
 
-            prompt_ids, _ = prefix_builder.build()
+                if tokens[:len(prompt_ids)] != prompt_ids:
+                    raise ValueError('DPO and inference prompts disagree.')
+
+                first = len(prompt_ids) - 1
+                labels[:first] = [ignore_index] * first
+
+                return tokens, labels
+
             chosen_ids, chosen_labels = build_answer(chosen)
             rejected_ids, rejected_labels = build_answer(rejected)
 
