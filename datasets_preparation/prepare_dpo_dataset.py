@@ -304,8 +304,6 @@ def download_and_prepare_data(
 
             data['system_prompt'] = source_system_prompt
             data['prompt'] = prompt
-            data['chosen'] = data['chosen'].strip()
-            data['rejected'] = data['rejected'].strip()
             data['source'] = source_key
 
             return data
@@ -314,8 +312,8 @@ def download_and_prepare_data(
         ds = ds.filter(
             lambda x: (
                 len(x['prompt']) > 0 and
-                len(x['chosen']) > 0 and
-                len(x['rejected']) > 0
+                bool(x['chosen'].strip()) and
+                bool(x['rejected'].strip())
             ),
             num_proc=num_proc
         )
