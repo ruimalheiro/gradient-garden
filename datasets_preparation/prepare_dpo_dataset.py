@@ -205,7 +205,7 @@ def tokenize(tokenizer_kwargs, ignore_index, max_seq_len, doc):
             trim_to_context=True
         )
     except AssistantBoundaryError:
-        prompt_input_ids, chosen_input_ids, chosen_labels, rejected_input_ids, rejected_labels = [], [], [], [], [], []
+        prompt_input_ids, chosen_input_ids, chosen_labels, rejected_input_ids, rejected_labels = [], [], [], [], []
         invalid_boundary = True
 
     total_tokens = len(chosen_input_ids) + len(rejected_input_ids)
