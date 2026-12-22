@@ -3,27 +3,20 @@ from config import (
     ModelArchitecture,
     TokenizerPromptFormat
 )
+from models.registry import MODEL_REGISTRY
 
-# (ARCHITECTURE, MODEL_PATH, TOKENIZER_PATH, PROMPT_CHAT_TEMPLATE)
-SUPPORTED_COMBINATIONS = [
-    (ModelArchitecture.TENDRIL, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.TENDRIL, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HUGGING_FACE),
-    (ModelArchitecture.TENDRIL_MOE, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.TENDRIL_MOE, None, 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HUGGING_FACE),
-    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M', 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M', 'HuggingFaceTB/SmolLM2-360M', TokenizerPromptFormat.HUGGING_FACE),
-    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct', TokenizerPromptFormat.GRADIENT_GARDEN),
-    (ModelArchitecture.HF_WRAPPER, 'HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct', TokenizerPromptFormat.HUGGING_FACE)
-]
 
 def validate_model_compatibility(*, config: GlobalConfig):
-    architecture = config.model.architecture
-    model_path = config.model.hf_config.model_name if architecture == ModelArchitecture.HF_WRAPPER else None
-    tokenizer_path = config.tokenizer.checkpoint_path if config.tokenizer.huggingface_tokenizer else None
-    prompt_chat_format = config.tokenizer.prompt_format
+    model_cls = MODEL_REGISTRY.get(config.model.architecture)
 
-    if (architecture, model_path, tokenizer_path, prompt_chat_format) not in SUPPORTED_COMBINATIONS:
-        raise ValueError(
-            'Invalid (ARCHITECTURE, MODEL_PATH, TOKENIZER_PATH, PROMPT_CHAT_TEMPLATE) configuration. '
-            f'Supported {SUPPORTED_COMBINATIONS} '
-        )
+    if model_cls is None:
+        raise ValueError(f'Unsupported architecture: {config.model.architecture}')
+
+    hf_config = config.model.hf_config
+    model_name = hf_config.model_name if hf_config else None
+
+    supported = model_cls.get_supported_tokenizers(model_name)
+    tokenizer = config.tokenizer
+
+    if not tokenizer.huggingface_tokenizer or tokenizer.checkpoint_path not in supported:
+        raise ValueError(f'Unsupported tokenizer: {tokenizer.checkpoint_path}. Supported tokenizers: {supported}')
