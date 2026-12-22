@@ -159,6 +159,24 @@ class BaseTokenizer(ABC):
                 else 'user'
             )
 
+    def _encode_messages(messages, system_prompt, ignore_index):
+        builder = PromptBuilder(self, ignore_index=ignore_index)
+        builder.add_message('system', system_prompt)
+
+        for interaction in messages:
+            role = interaction['role']
+            content = interaction['content']
+            is_assistant = role == 'assistant'
+
+            builder.add_message(
+                role,
+                content,
+                supervise=is_assistant,
+                end_turn=is_assistant
+            )
+
+        return builder.build()
+
     def encode_instruct_chat(
         self,
         *,
@@ -176,24 +194,6 @@ class BaseTokenizer(ABC):
             else system_prompt
         )
 
-        def encode_messages(messages):
-            builder = PromptBuilder(self, ignore_index=ignore_index)
-            builder.add_message('system', system_prompt)
-
-            for interaction in messages:
-                role = interaction['role']
-                content = interaction['content']
-                is_assistant = role == 'assistant'
-
-                builder.add_message(
-                    role,
-                    content,
-                    supervise=is_assistant,
-                    end_turn=is_assistant
-                )
-
-            return builder.build()
-
         if trim_to_context:
             if max_seq_len is None:
                 raise ValueError('max_seq_len is required when trim_to_context=True')
@@ -206,7 +206,11 @@ class BaseTokenizer(ABC):
                 assistant = messages.pop()
                 user = messages.pop()
 
-                candidate_tokens, candidate_labels = encode_messages([user, assistant, *valid_messages])
+                candidate_tokens, candidate_labels = self._encode_messages(
+                    [user, assistant, *valid_messages],
+                    system_prompt,
+                    ignore_index
+                )
                 if len(candidate_tokens) > max_seq_len:
                     break
 
@@ -216,7 +220,7 @@ class BaseTokenizer(ABC):
 
             return tokens, labels
 
-        tokens, labels = encode_messages(conversation)
+        tokens, labels = self.encode_messages(conversation, system_prompt, ignore_index)
 
         if max_seq_len is not None and len(tokens) > max_seq_len:
             raise ValueError(
