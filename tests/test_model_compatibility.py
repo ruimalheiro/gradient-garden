@@ -351,9 +351,14 @@ def test_direct_hf_defaults(model):
     if model == INSTRUCT:
         assert cfg.tokenizer.prompt_format == NATIVE
 
-def test_direct_hf_rejects_unknown_owner():
-    with pytest.raises(ValueError, match=BAD_CONFIG):
-        load_shallow_hf_checkpoint_for_inference('Other/SmolLM2-360M')
+def test_direct_hf_allows_unregistered_model():
+    model = 'Other/SmolLM2-360M'
+
+    cfg = load_shallow_hf_checkpoint_for_inference(model).config
+
+    assert cfg.model.hf_config.model_name == model
+    assert cfg.tokenizer.checkpoint_path == model
+    assert cfg.tokenizer.prompt_format == NATIVE
 
 @pytest.mark.parametrize('row', ROWS, ids=row_id)
 def test_raw_pretraining_writes_only_text_and_one_eos(row):
