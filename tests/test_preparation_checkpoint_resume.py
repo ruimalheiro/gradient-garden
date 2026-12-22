@@ -27,7 +27,7 @@ def prepare(monkeypatch):
     monkeypatch.setattr(dataset_wrapper, 'load_dataset', lambda *a, **kw: local_dataset)
 
     def run(root, shard_size):
-        state = init_or_load_preparation_state(root)
+        state = init_or_load_preparation_state(root, tokenizer_metadata={})
         source = DatasetSourceWrapper(
             ds_id='toy', name='default', source_key='toy', split='train',
             resolved_revision='local', start_document=0, token=None, state=state,
@@ -62,7 +62,7 @@ def test_interrupted_preparation_resumes_to_identical_shards(
     prepare(reference, shard_size)
 
     # Interrupt only the second publication of state.json. Buffer filenames can change.
-    state_path = Path(init_or_load_preparation_state(resumed).path)
+    state_path = Path(init_or_load_preparation_state(resumed, tokenizer_metadata={}).path)
     real_replace = os.replace
 
     def interrupt_second_save(src, dst, *args, **kwargs):
@@ -77,7 +77,7 @@ def test_interrupted_preparation_resumes_to_identical_shards(
         with pytest.raises(OSError, match='simulated interruption'):
             prepare(resumed, shard_size)
 
-    restored = init_or_load_preparation_state(resumed)
+    restored = init_or_load_preparation_state(resumed, tokenizer_metadata={})
     assert restored.documents_seen == (4 if after_publish else 2)
     prepare(resumed, shard_size)
 
@@ -91,7 +91,7 @@ def test_interrupted_preparation_resumes_to_identical_shards(
 
 def test_successful_saves_keep_only_current_buffers(tmp_path, prepare):
     prepare(tmp_path, shard_size=8)
-    state = init_or_load_preparation_state(tmp_path)
+    state = init_or_load_preparation_state(tmp_path, tokenizer_metadata={})
 
     assert set(Path(state.path).parent.glob('*.npy')) == {
         Path(state.train_writer_buffer_file_path),

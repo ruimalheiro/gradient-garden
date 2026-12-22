@@ -3,6 +3,9 @@ import hashlib
 from datasets import concatenate_datasets
 from recipes.config import MixStrategy
 from enum import Enum
+from config import TrainingStage
+from utils import load_json_file
+from pathlib import Path
 from logger import logger
 
 
@@ -197,3 +200,36 @@ def determine_split(content: str, seed: int, validation_ratio: float) -> SplitTy
     split = SplitType.VAL if is_val else SplitType.TRAIN
 
     return split
+
+def load_data_preparation_state(dataset_path: Path):
+    state_path = Path(dataset_path) / '.prep_state' / 'state.json'
+
+    if not state_path.exists():
+        raise ValueError(f'Dataset preparation state could not be found in the path: {state_path}')
+
+    state_data = load_json_file(state_path)
+    return state_data
+
+def get_tokenizer_metadata(config, tokenizer):
+    metadata = {
+        'checkpoint_path': config.tokenizer.checkpoint_path,
+        'vocab_size': tokenizer.vocab_size,
+    }
+
+    if config.training.stage != TrainingStage.PRETRAINING:
+        metadata['prompt_format'] = tokenizer.prompt_format.value
+
+    return metadata
+
+def validate_prepared_data_compatibility(*, tokenizer_metadata, preparation_state, is_training=False):
+    if is_training:
+        if preparation_state['status'] != 'completed':
+            raise ValueError(f'The dataset preparation did not complete: {preparation_state}')
+    if 'tokenizer' not in preparation_state:
+        raise ValueError(f'The data preparation state is invalid as it is missing tokenizer metadata: {preparation_state}')
+    differences = {}
+    for key, value in tokenizer_metadata.items():
+        if preparation_state['tokenizer'].get(key) != value:
+            differences[key] = value
+    if differences:
+        raise ValueError(f'The tokenizer metadata for the current recipe does not match the metadata stored in the current state. Differences: {differences}')

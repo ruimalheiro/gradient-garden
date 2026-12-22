@@ -5,6 +5,11 @@ from inference.runtime import InferenceRuntime
 from config import GlobalConfig, TrainingStage
 from engine.dataloaders.dataloader import init_data_loaders
 from tqdm.auto import tqdm
+from datasets_preparation.utils.common import (
+    load_data_preparation_state,
+    get_tokenizer_metadata,
+    validate_prepared_data_compatibility
+)
 from logger import logger
 
 
@@ -18,6 +23,10 @@ def evaluate_validation_ppl(
 ):
     model = inference_runtime.model
     device = inference_runtime.device
+
+    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=inference_runtime.tokenizer)
+    state = load_data_preparation_state(config.paths.datasets.training_path)
+    validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state)
 
     with logger.disabled():
         _, val_loader = init_data_loaders(

@@ -108,6 +108,11 @@ from utils import (
 )
 from contextlib import nullcontext
 from models.compatibility import validate_model_compatibility
+from datasets_preparation.utils.common import (
+    load_data_preparation_state,
+    get_tokenizer_metadata,
+    validate_prepared_data_compatibility
+)
 
 
 class Trainer:
@@ -282,6 +287,7 @@ class Trainer:
 
     def build_components(self):
         self.build_tokenizer()
+        self.validate_tokenizer_and_data_compatibility()
         self.build_model()
         self.build_data_loaders()
 
@@ -518,6 +524,11 @@ class Trainer:
             hf_token=self.config.third_party.hf_token if self.config.tokenizer.huggingface_tokenizer else None,
             prompt_format=self.config.tokenizer.prompt_format
         )
+
+    def validate_tokenizer_and_data_compatibility(self):
+        tokenizer_metadata = get_tokenizer_metadata(config=self.config, tokenizer=self.tokenizer)
+        state = load_data_preparation_state(self.config.paths.datasets.training_path)
+        validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state, is_training=True)
 
     def build_model(self):
         self.model = build_model(

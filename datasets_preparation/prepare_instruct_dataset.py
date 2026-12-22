@@ -24,7 +24,8 @@ from datasets_preparation.utils.common import (
     select_to_token_target,
     compute_stats,
     determine_split,
-    SplitType
+    SplitType,
+    get_tokenizer_metadata
 )
 from utils import save_json_file
 from datasets_preparation.synthetic.instruct.generator import build_instruct_dataset
@@ -203,7 +204,7 @@ def ensure_nonempty_content(conversation):
 
 tokenizer = None
 
-def tokenize(tokenizer_kwargs, ignore_index, max_seq_len, doc):
+def tokenize(tokenizer_kwargs, ignore_index, max_seq_len, doc, *, expected_vocab_size):
     global tokenizer
     if tokenizer is None:
         tokenizer = init_tokenizer(**tokenizer_kwargs)
@@ -268,6 +269,8 @@ def download_and_prepare_data(
         'hf_token': config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None,
         'prompt_format': config.tokenizer.prompt_format
     }
+
+    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=init_tokenizer(**tokenizer_kwargs))
 
     prepared_datasets = []
     source_target_tokens = []
@@ -351,7 +354,8 @@ def download_and_prepare_data(
                 tokenize,
                 tokenizer_kwargs,
                 config.tokenizer.ignore_index,
-                config.model.max_seq_len
+                config.model.max_seq_len,
+                expected_vocab_size=tokenizer_metadata['vocab_size']
             ),
             num_proc=num_proc,
             remove_columns=columns_to_remove
@@ -456,7 +460,8 @@ def download_and_prepare_data(
         'status': 'completed',
         'train': train_ds_stats,
         'validation': val_ds_stats,
-        'source_metadata': source_metadata
+        'source_metadata': source_metadata,
+        'tokenizer': tokenizer_metadata
     }
 
     save_json_file(os.path.join(config.paths.datasets.training_path, '.prep_state', 'state.json'), state, indent=2)

@@ -247,6 +247,7 @@ def shard_and_tokenize(
         state_data = {
             'path': state.path,
             'status': state.status,
+            'tokenizer': state.tokenizer,
             'documents_seen': state.documents_seen,
             'mix_position': state.mix_position,
             'source_metadata': state.source_metadata,
