@@ -1,6 +1,9 @@
 from abc import ABC, abstractmethod
 
 
+class AssistantBoundaryError(ValueError):
+    pass
+
 class PromptBuilder:
     ROLE_NAMES = {
         'system': 'System',
