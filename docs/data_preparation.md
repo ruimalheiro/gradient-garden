@@ -137,5 +137,3 @@ python prepare_datasets.py --recipe eval.local.yaml
 ```
 
 The default outputs for this example are `datasets/evals/hellaswag/data.jsonl` and `datasets/evals/arc_challenge/data.jsonl`. To use different directories, set `config.paths.evals.hellaswag_path` and `config.paths.evals.arc_challenge_path`.
-
-HellaSwag, WinoGrande and ARC-Challenge currently store token IDs. Use the checkpoint's tokenizer for preparation and separate evaluation directories for different tokenizers. Preparation reuses existing files.

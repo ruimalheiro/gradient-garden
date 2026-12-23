@@ -1,5 +1,3 @@
-import json
-
 from evals.custom_sft_smoke.checkers import CHECKERS
 from engine.distributed import load_jsonl_file_and_scatter
 from evals.instruction_list import score_instruction_list_example
@@ -12,9 +10,7 @@ def load_custom_sft_smoke_eval_file(
     is_master_process,
     size=None
 ):
-    def prepare_line_fn(line):
-        example = json.loads(line)
-
+    def prepare_line_fn(example):
         instruction_id_list = example['instruction_id_list']
         kwargs = example['kwargs']
 

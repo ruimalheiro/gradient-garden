@@ -1,10 +1,9 @@
-import json
 import torch
 
 from pathlib import Path
 from tqdm.auto import tqdm
-from tokenization.tokenizer import init_tokenizer
 from datasets import load_dataset
+from utils import save_jsonl_file
 from logger import logger
 
 
@@ -15,79 +14,65 @@ def prepare_winogrande_dataset(*, config, num_proc):
     data_cache_dir.mkdir(parents=True, exist_ok=True)
     data_filename = data_cache_dir / config.paths.evals.data_filename
 
-    tokenizer = init_tokenizer(
-        path=config.tokenizer.checkpoint_path,
-        system_prompt=config.prompts.system_prompt,
-        is_huggingface_tokenizer=config.tokenizer.huggingface_tokenizer,
-        hf_token=config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None,
-        prompt_format=config.tokenizer.prompt_format
+    ds = load_dataset(
+        'allenai/winogrande',
+        name='winogrande_debiased',
+        split='validation',
+        num_proc=num_proc,
+        token=config.third_party.hf_token
     )
 
-    def prepare_example(example):
-        """
-        Sample example:
-        {
-            "sentence": "Only the bag got melted and not the wood when they were inside the flame. The _ is soft.",
-            "option1": "wood",
-            "option2": "bag",
-            "answer": "2",
-        }
+    save_jsonl_file(data_filename, tqdm(ds, desc='Preparing raw WinoGrande eval dataset'))
 
-        """
-        sentence = example['sentence']
-        options = [example['option1'].strip(), example['option2'].strip()]
-        num_choices = len(options)
-        label_index = int(example['answer']) - 1
+    logger.info(f'WinoGrande raw dataset preparation completed and stored at: {data_filename}')
 
-        if sentence.count('_') != 1:
-            raise ValueError(f'Expected exactly one blank in sentence, got: {sentence}')
-        prefix, suffix = sentence.split('_', 1)
+def encode_winogrande(tokenizer, example):
+    """
+    Sample example:
+    {
+        "sentence": "Only the bag got melted and not the wood when they were inside the flame. The _ is soft.",
+        "option1": "wood",
+        "option2": "bag",
+        "answer": "2",
+    }
 
-        tokens_rows = []
-        mask_rows = []
-        for option in options:
-            prompt_tokens = tokenizer.encode(prefix + option)
-            suffix_tokens = tokenizer.encode(suffix)
-            candidate_tokens = [*prompt_tokens, *suffix_tokens]
+    """
+    sentence = example['sentence']
+    options = [example['option1'].strip(), example['option2'].strip()]
+    num_choices = len(options)
+    label_index = int(example['answer']) - 1
 
-            mask_row = torch.cat([
-                torch.zeros(len(prompt_tokens), dtype=torch.long),
-                torch.ones(len(suffix_tokens), dtype=torch.long)
-            ])
+    if sentence.count('_') != 1:
+        raise ValueError(f'Expected exactly one blank in sentence, got: {sentence}')
+    prefix, suffix = sentence.split('_', 1)
 
-            tokens_rows.append(candidate_tokens)
-            mask_rows.append(mask_row)
+    tokens_rows = []
+    mask_rows = []
+    for option in options:
+        prompt_tokens = tokenizer.encode(prefix + option)
+        suffix_tokens = tokenizer.encode(suffix)
+        candidate_tokens = [*prompt_tokens, *suffix_tokens]
 
-        max_len = max(len(row) for row in tokens_rows)
+        mask_row = torch.cat([
+            torch.zeros(len(prompt_tokens), dtype=torch.long),
+            torch.ones(len(suffix_tokens), dtype=torch.long)
+        ])
 
-        tokens = torch.zeros((num_choices, max_len), dtype=torch.long)
-        mask = torch.zeros((num_choices, max_len), dtype=torch.long)
-        for i, (tokens_row, mask_row) in enumerate(zip(tokens_rows, mask_rows)):
-            tokens[i, :len(tokens_row)] = torch.tensor(tokens_row, dtype=torch.long)
-            mask[i, :len(mask_row)] = mask_row
+        tokens_rows.append(candidate_tokens)
+        mask_rows.append(mask_row)
 
-        processed_example = {
-            'tokens': tokens.tolist(),
-            'mask': mask.tolist(),
-            'label_index': label_index
-        }
+    max_len = max(len(row) for row in tokens_rows)
 
-        return processed_example
+    tokens = torch.zeros((num_choices, max_len), dtype=torch.long)
+    mask = torch.zeros((num_choices, max_len), dtype=torch.long)
+    for i, (tokens_row, mask_row) in enumerate(zip(tokens_rows, mask_rows)):
+        tokens[i, :len(tokens_row)] = torch.tensor(tokens_row, dtype=torch.long)
+        mask[i, :len(mask_row)] = mask_row
 
-    if not data_filename.exists():
-        ds = load_dataset(
-            'allenai/winogrande',
-            name='winogrande_debiased',
-            split='validation',
-            num_proc=num_proc,
-            token=config.third_party.hf_token
-        )
+    processed_example = {
+        'tokens': tokens.tolist(),
+        'mask': mask.tolist(),
+        'label_index': label_index
+    }
 
-        with open(data_filename, 'w', encoding='utf-8') as file:
-            for example in tqdm(ds, desc='Preparing WinoGrande eval dataset'):
-                processed_example = prepare_example(example)
-                json.dump(processed_example, file, ensure_ascii=False)
-                file.write('\n')
-        logger.info(f'WinoGrande preprocessing completed and stored at: {data_filename}')
-    else:
-        logger.info(f'WinoGrande preprocessed file already exists: {data_filename}')
+    return processed_example
