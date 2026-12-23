@@ -42,7 +42,7 @@ The evaluation CLI supports validation and multiple-choice tasks for `pretrainin
 
 ## Hugging Face checkpoints
 
-`generate.py`, `evaluate.py` and `gradio_serve.py` also accept `--hf-checkpoint`. When evaluating an external checkpoint, supply a data directory for each selected task. This example uses the [benchmark-only recipe](data_preparation.md#prepare-only-benchmarks) and the same tokenizer that prepared those examples.
+`generate.py`, `evaluate.py` and `gradio_serve.py` also accept `--hf-checkpoint`.
 
 ```bash
 python evaluate.py --hf-checkpoint HuggingFaceTB/SmolLM2-360M \
