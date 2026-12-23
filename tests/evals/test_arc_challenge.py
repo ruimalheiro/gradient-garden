@@ -1,10 +1,11 @@
+import json
 import pytest
 import torch
 
 from types import SimpleNamespace
 from datasets_preparation.evals import prepare_arc_challenge_dataset as arc
 from evals.multiple_choice import estimate_best_candidate_index_from_logits, load_multiple_choice_eval_file
-from config import TokenizerConfig
+from evals.tasks import EvalTask
 
 
 # ARC-Challenge validation item Mercury_7103565.
@@ -21,8 +22,6 @@ def prepare_arc(tmp_path, monkeypatch, tokenizer):
     paths = SimpleNamespace(arc_challenge_path=tmp_path, data_filename='data.jsonl')
     config = SimpleNamespace(
         paths=SimpleNamespace(evals=paths),
-        tokenizer=TokenizerConfig(),
-        prompts=SimpleNamespace(system_prompt=''),
         third_party=SimpleNamespace(hf_token=None),
     )
 
@@ -32,14 +31,20 @@ def prepare_arc(tmp_path, monkeypatch, tokenizer):
             'choices': {'text': answers, 'label': list('ABCD')},
             'answerKey': 'C',
         }
-        monkeypatch.setattr(arc, 'init_tokenizer', lambda **kwargs: tokenizer)
         monkeypatch.setattr(arc, 'load_dataset', lambda *args, **kwargs: [row])
         arc.prepare_arc_challenge_dataset(config=config, num_proc=1)
+
+        path = tmp_path / paths.data_filename
+        raw = json.loads(path.read_text(encoding='utf-8'))
+        assert 'tokens' not in raw and 'mask' not in raw
+        assert all(raw[key] == value for key, value in row.items())
+
         example, = load_multiple_choice_eval_file(
-            filepath=tmp_path / paths.data_filename,
+            filepath=path,
             ddp=False,
             is_master_process=True,
-            pad_token_id=tokenizer.pad_id,
+            tokenizer=tokenizer,
+            task=EvalTask.ARC_CHALLENGE,
         )
         return example
 
@@ -52,9 +57,15 @@ def prepare_arc(tmp_path, monkeypatch, tokenizer):
 )
 def test_arc_scores_the_whole_answer(tokenizer, prepare_arc, answers):
     example = prepare_arc(answers)
+    assert example['valid']
     assert example['label_index'] == 2
+    prompt = tokenizer.encode(f'Question: {ARC_QUESTION}\nAnswer:')
     for i, answer in enumerate(answers):
         tokens = example['tokens'][i]
+        suffix = tokenizer.encode(' ' + answer)
+        padding = len(tokens) - len(prompt) - len(suffix)
+        assert tokens[:len(prompt) + len(suffix)].tolist() == prompt + suffix
+        assert example['mask'][i].tolist() == [0] * len(prompt) + [1] * len(suffix) + [0] * padding
         scored = tokens[example['mask'][i].bool()]
         expected = f'Question: {ARC_QUESTION}\nAnswer: {answer}'
         assert tokenizer.decode(tokens.tolist(), skip_special_tokens=True) == expected

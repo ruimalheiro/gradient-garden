@@ -12,9 +12,7 @@ def load_ifeval_eval_file(
     is_master_process,
     size=None
 ):
-    def prepare_line_fn(line):
-        example = json.loads(line)
-
+    def prepare_line_fn(example):
         instruction_id_list = example['instruction_id_list']
         kwargs = example['kwargs']
 
