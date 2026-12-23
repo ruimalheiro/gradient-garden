@@ -247,8 +247,8 @@ def download_and_prepare_data(
     }
 
     global tokenizer
-    tokenizer = init_tokenizer(**tokenizer_kwargs)
-    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=tokenizer)
+    tokenizer = None
+    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=init_tokenizer(**tokenizer_kwargs))
 
     prepared_datasets = []
     source_target_tokens = []

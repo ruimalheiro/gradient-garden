@@ -189,10 +189,12 @@ def download_and_prepare_data(
     )
 
 tokenizer = None
-def tokenize(tokenizer_kwargs, doc):
+def tokenize(tokenizer_kwargs, doc, *, expected_vocab_size):
     global tokenizer
     if tokenizer is None:
         tokenizer = init_tokenizer(**tokenizer_kwargs)
+    if tokenizer.vocab_size != expected_vocab_size:
+        raise ValueError(f'Expected vocabulary size {expected_vocab_size}, got {tokenizer.vocab_size}.')
     input_ids = tokenizer.encode(doc['text'])
     tokens_np = np.empty(len(input_ids) + 1, dtype=np.uint32)
     tokens_np[:-1] = input_ids
@@ -276,6 +278,8 @@ def prepare_pretraining_dataset(
         'prompt_format': config.tokenizer.prompt_format
     }
 
+    global tokenizer
+    tokenizer = None
     tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=init_tokenizer(**tokenizer_kwargs))
 
     state = init_or_load_preparation_state(dataset_path, tokenizer_metadata)
@@ -294,7 +298,10 @@ def prepare_pretraining_dataset(
     shard_and_tokenize(
         seed=seed,
         dataset=prepared_dataset,
-        tokenize_function=tokenize,
+        tokenize_function=partial(
+            tokenize,
+            expected_vocab_size=tokenizer_metadata['vocab_size']
+        ),
         tokenizer_kwargs=tokenizer_kwargs,
         train_path=train_path,
         val_path=val_path,
