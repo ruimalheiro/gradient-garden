@@ -17,6 +17,31 @@ Pass the same recipe to both commands. `prepare_datasets.py` uses both sections.
 
 The preparation seed is `data.seed`. The training seed is `config.training.seed`. Set both explicitly when comparing runs. The debug recipes use 42 for both.
 
+## Model and tokenizer compatibility
+
+Each model architecture defines its supported tokenizers. Compatibility
+is validated during dataset preparation and training.
+
+| Architecture | Model | Supported tokenizer |
+| --- | --- | --- |
+| Tendril | - | HuggingFaceTB/SmolLM2-360M |
+| TendrilMoE | - | HuggingFaceTB/SmolLM2-360M |
+| HF wrapper | HuggingFaceTB/SmolLM2-360M | HuggingFaceTB/SmolLM2-360M |
+| HF wrapper | HuggingFaceTB/SmolLM2-360M-Instruct | HuggingFaceTB/SmolLM2-360M-Instruct |
+
+The `config.tokenizer.prompt_format` setting supports two strategies.
+
+- `gradient_garden` (default) uses the Gradient Garden prompt format.
+- `hugging_face` uses the tokenizer's native prompt format.
+
+Pretraining is independent of the prompt format.
+
+SFT and DPO require explicit support for native training templates.
+Currently, only `HuggingFaceTB/SmolLM2-360M-Instruct` supports native
+formatting for these stages.
+
+See [supported training templates](../tokenization/prompt_templates.py).
+
 ## Estimate a token target
 
 For pretraining or SFT, the estimator builds the model to count parameters and exits before preparing data. DPO has no token estimate.
