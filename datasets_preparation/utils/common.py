@@ -223,7 +223,7 @@ def get_tokenizer_metadata(config, tokenizer):
 
 def validate_prepared_data_compatibility(*, tokenizer_metadata, preparation_state, require_completed=True):
     if require_completed and preparation_state.get('status') != 'completed':
-            raise ValueError(f'The dataset preparation did not complete: {preparation_state}')
+        raise ValueError(f'The dataset preparation did not complete: {preparation_state}')
     if 'tokenizer' not in preparation_state:
         raise ValueError(f'The data preparation state is invalid as it is missing tokenizer metadata: {preparation_state}')
     differences = {}
