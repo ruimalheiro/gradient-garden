@@ -7,6 +7,15 @@ from models.base import BaseModel
 from logger import logger
 
 
+SUPPORTED_TOKENIZERS = {
+    'HuggingFaceTB/SmolLM2-360M': {
+        'HuggingFaceTB/SmolLM2-360M',
+    },
+    'HuggingFaceTB/SmolLM2-360M-Instruct': {
+        'HuggingFaceTB/SmolLM2-360M-Instruct',
+    },
+}
+
 class HFModelWrapper(BaseModel):
     def __init__(
         self,
@@ -55,6 +64,10 @@ class HFModelWrapper(BaseModel):
             raise ValueError('Cannot use hf_wrapper architecture without model.hf_config.')
         if config.hf_config.model_name is None:
             raise ValueError('Cannot use hf_wrapper architecture without model.hf_config.model_name.')
+
+    @classmethod
+    def get_supported_tokenizers(cls, model_name=None):
+        return SUPPORTED_TOKENIZERS.get(model_name, set())
 
     def get_input_embeddings(self):
         return self.inner.get_input_embeddings()

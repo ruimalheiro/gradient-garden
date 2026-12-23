@@ -1,13 +1,12 @@
 import numpy as np
 import multiprocessing as mp
 import math
-import json
 
 from tqdm.auto import tqdm
 from functools import partial
 from pathlib import Path
 from uuid import uuid4
-from utils import atomic_file_writer
+from utils import atomic_file_writer, save_json_file
 from datasets_preparation.utils.common import determine_split, SplitType
 from datasets_preparation.utils.state import PreparationState
 from recipes.config import MixStrategy
@@ -247,6 +246,7 @@ def shard_and_tokenize(
         state_data = {
             'path': state.path,
             'status': state.status,
+            'tokenizer': state.tokenizer,
             'documents_seen': state.documents_seen,
             'mix_position': state.mix_position,
             'source_metadata': state.source_metadata,
@@ -262,8 +262,7 @@ def shard_and_tokenize(
             'val_writer_buffer_file_path': str(val_writer_buffer_file_path)
         }
 
-        with atomic_file_writer(state_path) as file:
-            file.write(json.dumps(state_data, indent=2).encode('utf-8'))
+        save_json_file(state_path, state_data, indent=2)
 
         state.train_writer_buffer_file_path = str(train_writer_buffer_file_path)
         state.val_writer_buffer_file_path = str(val_writer_buffer_file_path)

@@ -1,4 +1,3 @@
-import json
 import subprocess
 import platform
 import torch
@@ -8,7 +7,7 @@ from pathlib import Path
 from importlib.metadata import version
 from logger import logger
 from engine.context import RunContext
-from utils import convert_byte_to_gib
+from utils import convert_byte_to_gib, save_json_file
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -79,7 +78,6 @@ def create_run_snapshot(*, run_ctx: RunContext, args, workload_summary, save_dir
         'workload_summary': workload_summary
     }
 
-    snapshot_json = json.dumps(snapshot, indent=2, default=str)
-    snapshot_path.write_text(snapshot_json, encoding='utf-8')
+    save_json_file(snapshot_path, snapshot, indent=2, default=str)
 
     logger.info(f'Snapshot saved to: {snapshot_path}')

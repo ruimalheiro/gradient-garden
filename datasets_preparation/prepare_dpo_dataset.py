@@ -8,6 +8,7 @@ import json
 
 from functools import partial
 from huggingface_hub import HfApi
+from tokenization.base import AssistantBoundaryError
 from tokenization.tokenizer import init_tokenizer
 from datasets import (
     load_dataset,
@@ -20,7 +21,8 @@ from datasets_preparation.utils.common import (
     select_to_token_target,
     compute_stats,
     determine_split,
-    SplitType
+    SplitType,
+    get_tokenizer_metadata
 )
 from utils import save_json_file
 from recipes.config import MixStrategy
@@ -178,28 +180,37 @@ def ensure_nonempty_content(conversation):
 
 tokenizer = None
 
-def tokenize(tokenizer_kwargs, ignore_index, max_seq_len, doc):
+def tokenize(tokenizer_kwargs, ignore_index, max_seq_len, doc, *, expected_vocab_size):
     global tokenizer
     if tokenizer is None:
         tokenizer = init_tokenizer(**tokenizer_kwargs)
 
+    if tokenizer.vocab_size != expected_vocab_size:
+        raise ValueError(f'Expected vocabulary size {expected_vocab_size}, got {tokenizer.vocab_size}.')
+
     source_system_prompt = doc.get('system_prompt', '').strip() or None
 
-    (
-        prompt_input_ids,
-        chosen_input_ids,
-        chosen_labels,
-        rejected_input_ids,
-        rejected_labels
-    ) = tokenizer.encode_instruct_chat_dpo(
-        conversation=doc['prompt'],
-        chosen=doc['chosen'],
-        rejected=doc['rejected'],
-        ignore_index=ignore_index,
-        system_prompt=source_system_prompt,
-        max_seq_len=max_seq_len,
-        trim_to_context=True
-    )
+    invalid_boundary = False
+
+    try:
+        (
+            prompt_input_ids,
+            chosen_input_ids,
+            chosen_labels,
+            rejected_input_ids,
+            rejected_labels
+        ) = tokenizer.encode_instruct_chat_dpo(
+            conversation=doc['prompt'],
+            chosen=doc['chosen'],
+            rejected=doc['rejected'],
+            ignore_index=ignore_index,
+            system_prompt=source_system_prompt,
+            max_seq_len=max_seq_len,
+            trim_to_context=True
+        )
+    except AssistantBoundaryError:
+        prompt_input_ids, chosen_input_ids, chosen_labels, rejected_input_ids, rejected_labels = [], [], [], [], []
+        invalid_boundary = True
 
     total_tokens = len(chosen_input_ids) + len(rejected_input_ids)
     supervised_tokens = sum(label != ignore_index for label in chosen_labels) + sum(label != ignore_index for label in rejected_labels)
@@ -211,7 +222,8 @@ def tokenize(tokenizer_kwargs, ignore_index, max_seq_len, doc):
         'rejected_input_ids': np.array(rejected_input_ids, dtype=np.uint32),
         'rejected_labels': np.array(rejected_labels, dtype=np.int64),
         'total_tokens': total_tokens,
-        'supervised_tokens': supervised_tokens
+        'supervised_tokens': supervised_tokens,
+        'invalid_boundary': invalid_boundary
     }
 
 def download_and_prepare_data(
@@ -230,8 +242,13 @@ def download_and_prepare_data(
         'path': config.tokenizer.checkpoint_path,
         'system_prompt': config.prompts.system_prompt,
         'is_huggingface_tokenizer': config.tokenizer.huggingface_tokenizer,
-        'hf_token': config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None
+        'hf_token': config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None,
+        'prompt_format': config.tokenizer.prompt_format
     }
+
+    global tokenizer
+    tokenizer = None
+    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=init_tokenizer(**tokenizer_kwargs))
 
     prepared_datasets = []
     source_target_tokens = []
@@ -295,8 +312,6 @@ def download_and_prepare_data(
 
             data['system_prompt'] = source_system_prompt
             data['prompt'] = prompt
-            data['chosen'] = data['chosen'].strip()
-            data['rejected'] = data['rejected'].strip()
             data['source'] = source_key
 
             return data
@@ -305,8 +320,8 @@ def download_and_prepare_data(
         ds = ds.filter(
             lambda x: (
                 len(x['prompt']) > 0 and
-                len(x['chosen']) > 0 and
-                len(x['rejected']) > 0
+                bool(x['chosen'].strip()) and
+                bool(x['rejected'].strip())
             ),
             num_proc=num_proc
         )
@@ -317,11 +332,20 @@ def download_and_prepare_data(
                 tokenize,
                 tokenizer_kwargs,
                 config.tokenizer.ignore_index,
-                config.model.max_seq_len
+                config.model.max_seq_len,
+                expected_vocab_size=tokenizer_metadata['vocab_size']
             ),
             num_proc=num_proc,
             remove_columns=columns_to_remove
         )
+
+        if len(tokenized_ds):
+            dropped = sum(tokenized_ds['invalid_boundary'])
+
+            if dropped:
+                logger.warning(f'{source_key} discarded {dropped:,}/{len(tokenized_ds):,} examples due to assistant boundary overlaps.')
+
+            tokenized_ds = tokenized_ds.remove_columns('invalid_boundary')
 
         def is_valid_tokenized_dpo(example):
             ignore_index = config.tokenizer.ignore_index
@@ -416,6 +440,14 @@ def download_and_prepare_data(
     logger.section('Validation mixture')
     logger.info(val_ds_stats, is_json=True)
 
+    state_path = os.path.join(
+        config.paths.datasets.training_path,
+        '.prep_state',
+        'state.json'
+    )
+
+    save_json_file(state_path, {'status': 'preparing'}, indent=2)
+
     train_ds.save_to_disk(os.path.join(config.paths.datasets.training_path, 'train'))
     val_ds.save_to_disk(os.path.join(config.paths.datasets.training_path, 'val'))
 
@@ -423,10 +455,11 @@ def download_and_prepare_data(
         'status': 'completed',
         'train': train_ds_stats,
         'validation': val_ds_stats,
-        'source_metadata': source_metadata
+        'source_metadata': source_metadata,
+        'tokenizer': tokenizer_metadata
     }
 
-    save_json_file(os.path.join(config.paths.datasets.training_path, '.prep_state', 'state.json'), state, indent=2)
+    save_json_file(state_path, state, indent=2)
 
 def prepare_dpo_dataset(
     *,

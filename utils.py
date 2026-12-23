@@ -57,10 +57,6 @@ def build_output_path_for_run(
         timestamp
     )
 
-def write_outputs(output_file_path: Path, data: dict):
-    output_file_path.parent.mkdir(parents=True, exist_ok=True)
-    output_file_path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
-
 def convert_byte_to_gib(byte_data):
     return round(byte_data / (1024 ** 3), 2)
 
@@ -69,11 +65,35 @@ def load_json_file(file_path):
     with open(file_path, 'r', encoding='utf-8') as file:
         return json.load(file)
 
-def save_json_file(file_path, data, indent=None):
+@contextmanager
+def atomic_file_writer(final_path):
+    final_path = Path(final_path)
+    temp_path = None
+
+    try:
+        with TemporaryDirectory(
+            dir=final_path.parent,
+            prefix='.tmp-',
+            ignore_cleanup_errors=True,
+        ) as temp_dir:
+            temp_path = Path(temp_dir) / final_path.name
+
+            with temp_path.open('wb') as file:
+                yield file
+
+            temp_path.replace(final_path)
+    finally:
+        if temp_path is not None:
+            with suppress(OSError):
+                temp_path.unlink(missing_ok=True)
+
+def save_json_file(file_path, data, indent=None, *, default=None):
     file_path = Path(file_path)
     file_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(file_path, 'w', encoding='utf-8') as file:
-        json.dump(data, file, ensure_ascii=False, indent=indent)
+
+    with atomic_file_writer(file_path) as file:
+        content = json.dumps(data, indent=indent, ensure_ascii=False, default=default)
+        file.write(content.encode('utf-8'))
 
 def save_jsonl_file(file_path, items):
     with open(file_path, 'w', encoding='utf-8') as file:
@@ -104,25 +124,3 @@ def get_architecture_name(config: ModelConfig):
             raise ValueError('Cannot use hf_wrapper architecture without model.hf_config.model_name.')
         return config.model.hf_config.model_name.split('/')[-1].lower()
     return config.model.architecture.value
-
-@contextmanager
-def atomic_file_writer(final_path):
-    final_path = Path(final_path)
-    temp_path = None
-
-    try:
-        with TemporaryDirectory(
-            dir=final_path.parent,
-            prefix='.tmp-',
-            ignore_cleanup_errors=True,
-        ) as temp_dir:
-            temp_path = Path(temp_dir) / final_path.name
-
-            with temp_path.open('wb') as file:
-                yield file
-
-            temp_path.replace(final_path)
-    finally:
-        if temp_path is not None:
-            with suppress(OSError):
-                temp_path.unlink(missing_ok=True)

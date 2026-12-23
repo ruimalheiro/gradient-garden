@@ -19,7 +19,8 @@ def prepare_hellaswag_dataset(*, config, num_proc):
         path=config.tokenizer.checkpoint_path,
         system_prompt=config.prompts.system_prompt,
         is_huggingface_tokenizer=config.tokenizer.huggingface_tokenizer,
-        hf_token=config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None
+        hf_token=config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None,
+        prompt_format=config.tokenizer.prompt_format
     )
 
     def prepare_example(example):

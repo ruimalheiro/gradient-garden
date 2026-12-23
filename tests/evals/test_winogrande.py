@@ -8,7 +8,7 @@ def test_winogrande_scores_the_same_suffix_for_both_options(tmp_path, monkeypatc
     paths = SimpleNamespace(winogrande_path=tmp_path, data_filename='data.jsonl')
     config = SimpleNamespace(
         paths=SimpleNamespace(evals=paths),
-        tokenizer=SimpleNamespace(checkpoint_path=None, huggingface_tokenizer=True),
+        tokenizer=SimpleNamespace(checkpoint_path=None, huggingface_tokenizer=True, prompt_format=None),
         prompts=SimpleNamespace(system_prompt=''),
         third_party=SimpleNamespace(hf_token=None),
     )

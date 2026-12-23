@@ -5,6 +5,7 @@ from dataclasses import dataclass
 class PreparationState:
     path: str
     status: str
+    tokenizer: dict
     documents_seen: int
     mix_position: int
     source_metadata: dict

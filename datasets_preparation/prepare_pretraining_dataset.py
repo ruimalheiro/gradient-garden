@@ -3,11 +3,14 @@ import numpy as np
 import copy
 
 from pathlib import Path
+from functools import partial
 from tokenization.tokenizer import init_tokenizer
 from huggingface_hub import HfApi
 from datasets_preparation.utils.common import (
     make_source_key,
-    assert_common_structure_and_extract
+    assert_common_structure_and_extract,
+    get_tokenizer_metadata,
+    validate_prepared_data_compatibility
 )
 from datasets_preparation.utils.state import PreparationState
 from datasets_preparation.utils.shard_writer import shard_and_tokenize
@@ -187,17 +190,19 @@ def download_and_prepare_data(
     )
 
 tokenizer = None
-def tokenize(tokenizer_kwargs, doc):
+def tokenize(tokenizer_kwargs, doc, *, expected_vocab_size):
     global tokenizer
     if tokenizer is None:
         tokenizer = init_tokenizer(**tokenizer_kwargs)
+    if tokenizer.vocab_size != expected_vocab_size:
+        raise ValueError(f'Expected vocabulary size {expected_vocab_size}, got {tokenizer.vocab_size}.')
     input_ids = tokenizer.encode(doc['text'])
     tokens_np = np.empty(len(input_ids) + 1, dtype=np.uint32)
     tokens_np[:-1] = input_ids
     tokens_np[-1] = tokenizer.eos_id
     return tokens_np
 
-def init_or_load_preparation_state(dataset_path: Path):
+def init_or_load_preparation_state(dataset_path: Path, tokenizer_metadata: dict):
     state_dir = dataset_path / '.prep_state'
     state_dir.mkdir(parents=True, exist_ok=True)
 
@@ -207,6 +212,7 @@ def init_or_load_preparation_state(dataset_path: Path):
         return PreparationState(
             path=str(state_path),
             status='preparing',
+            tokenizer=tokenizer_metadata,
             documents_seen=0,
             mix_position=0,
             source_metadata={},
@@ -224,6 +230,8 @@ def init_or_load_preparation_state(dataset_path: Path):
 
     logger.info(f'Loading state from: {state_dir}')
     state_data = load_json_file(state_path)
+
+    validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state_data, require_completed=False)
 
     train_buffer_path = Path(state_data['train_writer_buffer_file_path'])
     val_buffer_path = Path(state_data['val_writer_buffer_file_path'])
@@ -263,7 +271,19 @@ def prepare_pretraining_dataset(
     val_path = os.path.join(config.paths.datasets.training_path, 'val')
     dataset_path = Path(train_path).parent
 
-    state = init_or_load_preparation_state(dataset_path)
+    tokenizer_kwargs = {
+        'path': config.tokenizer.checkpoint_path,
+        'system_prompt': config.prompts.system_prompt,
+        'is_huggingface_tokenizer': config.tokenizer.huggingface_tokenizer,
+        'hf_token': config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None,
+        'prompt_format': config.tokenizer.prompt_format
+    }
+
+    global tokenizer
+    tokenizer = None
+    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=init_tokenizer(**tokenizer_kwargs))
+
+    state = init_or_load_preparation_state(dataset_path, tokenizer_metadata)
 
     prepared_dataset = download_and_prepare_data(
         config=config,
@@ -276,17 +296,13 @@ def prepare_pretraining_dataset(
         state=state
     )
 
-    tokenizer_kwargs = {
-        'path': config.tokenizer.checkpoint_path,
-        'system_prompt': config.prompts.system_prompt,
-        'is_huggingface_tokenizer': config.tokenizer.huggingface_tokenizer,
-        'hf_token': config.third_party.hf_token if config.tokenizer.huggingface_tokenizer else None
-    }
-
     shard_and_tokenize(
         seed=seed,
         dataset=prepared_dataset,
-        tokenize_function=tokenize,
+        tokenize_function=partial(
+            tokenize,
+            expected_vocab_size=tokenizer_metadata['vocab_size']
+        ),
         tokenizer_kwargs=tokenizer_kwargs,
         train_path=train_path,
         val_path=val_path,

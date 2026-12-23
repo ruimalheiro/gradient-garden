@@ -52,3 +52,9 @@ python evaluate.py --hf-checkpoint HuggingFaceTB/SmolLM2-360M \
 ```
 
 Use `python evaluate.py --help` for the remaining path options.
+
+Direct Hugging Face checkpoints use their native prompt format.
+Gradient Garden checkpoints use the prompt format saved during training.
+
+Standalone validation requires a completed dataset preparation with
+compatible tokenizer metadata.

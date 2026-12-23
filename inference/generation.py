@@ -334,7 +334,7 @@ def generate_and_decode(
             if is_instruct:
                 if prompts_are_messages:
                     prompt_tokens = [
-                        tokenizer.encode_instruct_messages_inference(prompt)
+                        tokenizer.encode_chat_prompt(prompt)
                         for prompt in prompts
                     ]
                 else:

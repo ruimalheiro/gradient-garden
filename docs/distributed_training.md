@@ -18,7 +18,11 @@ RECIPE=recipes/pretraining/debug.yaml
 python prepare_datasets.py --recipe "$RECIPE"
 ```
 
-For the debug recipe, each node needs `datasets/debug/pretraining/train`, `datasets/debug/pretraining/val` and the three benchmark directories under `datasets/debug/evals/`. Run the launch command once per node. Each launcher starts one worker per GPU.
+For the debug recipe, each node needs the entire
+`datasets/debug/pretraining/` directory, including the hidden
+`.prep_state/` directory, and the three benchmark directories under
+`datasets/debug/evals/`. Run the launch command once per node.
+Each launcher starts one worker per GPU.
 
 ## Choose DDP or FSDP2
 

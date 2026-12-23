@@ -63,6 +63,7 @@ def make_state(tmp_path):
     return PreparationState(
         path=str(state_dir / 'state.json'),
         status='preparing',
+        tokenizer={},
         documents_seen=0,
         mix_position=0,
         source_metadata={},

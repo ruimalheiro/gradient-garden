@@ -68,6 +68,21 @@ Pretraining visits sources in round-robin order. Once a source reaches its train
 
 SFT and DPO select whole examples before splitting them. They increase the selection target to allow for the validation split, then assign examples deterministically. Final training counts can vary. For all stages, choose a `validation_ratio` strictly between 0 and 1.
 
+## Prepared dataset compatibility
+
+Dataset preparation stores tokenizer information in `.prep_state/state.json`.
+
+- Pretraining stores the tokenizer checkpoint path and vocabulary size.
+- SFT and DPO also store the prompt format.
+
+Compatibility is checked when resuming pretraining preparation,
+starting training and running standalone validation.
+
+Datasets prepared without tokenizer metadata must be regenerated.
+
+SFT and DPO discard and log examples where a token overlaps the
+boundary between the prompt and the assistant response.
+
 ## Resume pretraining preparation
 
 Rerun the original preparation command with the same recipe, data paths and working directory. For the unmodified debug recipe, run the following command.

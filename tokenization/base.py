@@ -1,6 +1,9 @@
 from abc import ABC, abstractmethod
 
 
+class AssistantBoundaryError(ValueError):
+    pass
+
 class PromptBuilder:
     ROLE_NAMES = {
         'system': 'System',
@@ -90,7 +93,7 @@ class BaseTokenizer(ABC):
     def decode(self, ids):
         ...
 
-    def encode_instruct_messages_inference(self, messages):
+    def encode_chat_prompt(self, messages):
         builder = PromptBuilder(self, no_labels=True)
 
         for message in messages:
@@ -120,7 +123,7 @@ class BaseTokenizer(ABC):
             'content': text,
         })
 
-        return self.encode_instruct_messages_inference(messages)
+        return self.encode_chat_prompt(messages)
 
     def validate_conversation(
         self,
@@ -159,6 +162,24 @@ class BaseTokenizer(ABC):
                 else 'user'
             )
 
+    def _encode_messages(self, messages, system_prompt, ignore_index):
+        builder = PromptBuilder(self, ignore_index=ignore_index)
+        builder.add_message('system', system_prompt)
+
+        for interaction in messages:
+            role = interaction['role']
+            content = interaction['content']
+            is_assistant = role == 'assistant'
+
+            builder.add_message(
+                role,
+                content,
+                supervise=is_assistant,
+                end_turn=is_assistant
+            )
+
+        return builder.build()
+
     def encode_instruct_chat(
         self,
         *,
@@ -176,24 +197,6 @@ class BaseTokenizer(ABC):
             else system_prompt
         )
 
-        def encode_messages(messages):
-            builder = PromptBuilder(self, ignore_index=ignore_index)
-            builder.add_message('system', system_prompt)
-
-            for interaction in messages:
-                role = interaction['role']
-                content = interaction['content']
-                is_assistant = role == 'assistant'
-
-                builder.add_message(
-                    role,
-                    content,
-                    supervise=is_assistant,
-                    end_turn=is_assistant
-                )
-
-            return builder.build()
-
         if trim_to_context:
             if max_seq_len is None:
                 raise ValueError('max_seq_len is required when trim_to_context=True')
@@ -206,7 +209,11 @@ class BaseTokenizer(ABC):
                 assistant = messages.pop()
                 user = messages.pop()
 
-                candidate_tokens, candidate_labels = encode_messages([user, assistant, *valid_messages])
+                candidate_tokens, candidate_labels = self._encode_messages(
+                    [user, assistant, *valid_messages],
+                    system_prompt,
+                    ignore_index
+                )
                 if len(candidate_tokens) > max_seq_len:
                     break
 
@@ -216,7 +223,7 @@ class BaseTokenizer(ABC):
 
             return tokens, labels
 
-        tokens, labels = encode_messages(conversation)
+        tokens, labels = self._encode_messages(conversation, system_prompt, ignore_index)
 
         if max_seq_len is not None and len(tokens) > max_seq_len:
             raise ValueError(
@@ -245,28 +252,23 @@ class BaseTokenizer(ABC):
         )
 
         def encode_prompt(messages):
-            prefix_builder = PromptBuilder(self, ignore_index=ignore_index)
-            prefix_builder.add_message('system', system_prompt)
-
-            for interaction in messages:
-                role = interaction['role']
-
-                prefix_builder.add_message(
-                    role,
-                    interaction['content'],
-                    supervise=False,
-                    end_turn=(role == 'assistant')
-                )
-
-            prefix_builder.add_assistant_prefix()
+            prompt_ids = self.encode_chat_prompt([{'role': 'system', 'content': system_prompt}, *messages])
 
             def build_answer(answer):
-                builder = prefix_builder.clone()
-                builder.push(builder.encode(answer), supervise=True)
-                builder.push([builder.eos_id], supervise=True)
-                return builder.build()
+                tokens, labels = self._encode_messages(
+                    [*messages, {'role': 'assistant', 'content': answer}],
+                    system_prompt,
+                    ignore_index
+                )
 
-            prompt_ids, _ = prefix_builder.build()
+                if tokens[:len(prompt_ids)] != prompt_ids:
+                    raise ValueError('DPO and inference prompts disagree.')
+
+                first = len(prompt_ids) - 1
+                labels[:first] = [ignore_index] * first
+
+                return tokens, labels
+
             chosen_ids, chosen_labels = build_answer(chosen)
             rejected_ids, rejected_labels = build_answer(rejected)
 

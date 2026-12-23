@@ -9,6 +9,7 @@ from datasets_preparation.prepare_pretraining_dataset import prepare_pretraining
 from datasets_preparation.prepare_instruct_dataset import prepare_instruct_dataset
 from datasets_preparation.prepare_dpo_dataset import prepare_dpo_dataset
 from datasets_preparation.utils.retry import prepare_with_retries
+from models.compatibility import validate_model_compatibility
 
 
 def prepare_recipe_data(recipe, num_proc):
@@ -16,6 +17,9 @@ def prepare_recipe_data(recipe, num_proc):
 
     if recipe.data is None:
         raise ValueError('Recipe is missing "data" section required for dataset preparation.')
+
+    # validate tokenizer/model compatibility
+    validate_model_compatibility(config=config)
 
     data_config = recipe.data
     data_evals = data_config.evals

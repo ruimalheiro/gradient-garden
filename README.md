@@ -82,6 +82,9 @@ The recipe selects the training stage through `config.training.stage`. Its value
 
 For Tendril 480M, pass the pretrained checkpoint to SFT with `--checkpoint`. Both DPO baselines expect the corresponding Smol-SmolTalk SFT checkpoint.
 
+See [model and tokenizer compatibility](docs/training.md#model-and-tokenizer-compatibility)
+for supported tokenizers and prompt formats.
+
 ### Prepare data
 
 Use source weights to control how often each dataset is sampled, or set a token budget per source. Use a fresh output directory when changing the dataset or encoding.

@@ -107,6 +107,12 @@ from utils import (
     get_architecture_name
 )
 from contextlib import nullcontext
+from models.compatibility import validate_model_compatibility
+from datasets_preparation.utils.common import (
+    load_data_preparation_state,
+    get_tokenizer_metadata,
+    validate_prepared_data_compatibility
+)
 
 
 class Trainer:
@@ -164,6 +170,9 @@ class Trainer:
 
     def validate_common_config(self):
         config = self.config
+
+        # validate tokenizer/model compatibility
+        validate_model_compatibility(config=config)
 
         # device type
         if self.config.runtime.device_type not in (DeviceType.CPU, DeviceType.CUDA):
@@ -278,6 +287,7 @@ class Trainer:
 
     def build_components(self):
         self.build_tokenizer()
+        self.validate_tokenizer_and_data_compatibility()
         self.build_model()
         self.build_data_loaders()
 
@@ -511,8 +521,14 @@ class Trainer:
             path=self.config.tokenizer.checkpoint_path,
             system_prompt=self.config.prompts.system_prompt,
             is_huggingface_tokenizer=self.config.tokenizer.huggingface_tokenizer,
-            hf_token=self.config.third_party.hf_token if self.config.tokenizer.huggingface_tokenizer else None
+            hf_token=self.config.third_party.hf_token if self.config.tokenizer.huggingface_tokenizer else None,
+            prompt_format=self.config.tokenizer.prompt_format
         )
+
+    def validate_tokenizer_and_data_compatibility(self):
+        tokenizer_metadata = get_tokenizer_metadata(config=self.config, tokenizer=self.tokenizer)
+        state = load_data_preparation_state(self.config.paths.datasets.training_path)
+        validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state)
 
     def build_model(self):
         self.model = build_model(

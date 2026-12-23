@@ -10,7 +10,7 @@ from engine.checkpoints import (
 from utils import (
     set_seed,
     build_output_path_for_run,
-    write_outputs
+    save_json_file
 )
 from inference.runtime import prepare_runtime_for_inference
 from cli.common import (
@@ -306,5 +306,5 @@ if __name__ == '__main__':
         'checkpoints': checkpoint_results
     }, is_json=True)
 
-    write_outputs(output_path, data)
+    save_json_file(output_path, data, indent=2)
     logger.info(f'Evals outputs saved to: {output_path}')

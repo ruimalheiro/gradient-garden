@@ -34,6 +34,11 @@ class BaseModel(nn.Module, ABC):
     def get_transformer_blocks(self):
         ...
 
+    @classmethod
+    @abstractmethod
+    def get_supported_tokenizers(cls, model_name: str | None = None) -> set[str]:
+        ...
+
     def get_total_parameters_count(self) -> int:
         return sum(p.numel() for p in self.parameters())
 
