@@ -3,6 +3,7 @@ import numpy as np
 import copy
 
 from pathlib import Path
+from functools import partial
 from tokenization.tokenizer import init_tokenizer
 from huggingface_hub import HfApi
 from datasets_preparation.utils.common import (
