@@ -228,7 +228,7 @@ def init_or_load_preparation_state(dataset_path: Path, tokenizer_metadata: dict)
     logger.info(f'Loading state from: {state_dir}')
     state_data = load_json_file(state_path)
 
-    validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state_data)
+    validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state_data, require_completed=False)
 
     train_buffer_path = Path(state_data['train_writer_buffer_file_path'])
     val_buffer_path = Path(state_data['val_writer_buffer_file_path'])

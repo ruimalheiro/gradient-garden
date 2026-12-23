@@ -528,7 +528,7 @@ class Trainer:
     def validate_tokenizer_and_data_compatibility(self):
         tokenizer_metadata = get_tokenizer_metadata(config=self.config, tokenizer=self.tokenizer)
         state = load_data_preparation_state(self.config.paths.datasets.training_path)
-        validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state, is_training=True)
+        validate_prepared_data_compatibility(tokenizer_metadata=tokenizer_metadata, preparation_state=state)
 
     def build_model(self):
         self.model = build_model(

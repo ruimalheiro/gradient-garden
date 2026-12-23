@@ -209,6 +209,9 @@ def tokenize(tokenizer_kwargs, ignore_index, max_seq_len, doc, *, expected_vocab
     if tokenizer is None:
         tokenizer = init_tokenizer(**tokenizer_kwargs)
 
+    if tokenizer.vocab_size != expected_vocab_size:
+        raise ValueError(f'Expected vocabulary size {expected_vocab_size}, got {tokenizer.vocab_size}.')
+
     source_system_prompt = doc.get('system_prompt', '').strip() or None
 
     invalid_boundary = False
@@ -270,7 +273,9 @@ def download_and_prepare_data(
         'prompt_format': config.tokenizer.prompt_format
     }
 
-    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=init_tokenizer(**tokenizer_kwargs))
+    global tokenizer
+    tokenizer = init_tokenizer(**tokenizer_kwargs)
+    tokenizer_metadata = get_tokenizer_metadata(config=config, tokenizer=tokenizer)
 
     prepared_datasets = []
     source_target_tokens = []
@@ -453,6 +458,14 @@ def download_and_prepare_data(
     logger.section('Validation mixture')
     logger.info(val_ds_stats, is_json=True)
 
+    state_path = os.path.join(
+        config.paths.datasets.training_path,
+        '.prep_state',
+        'state.json'
+    )
+
+    save_json_file(state_path, {'status': 'preparing'}, indent=2)
+
     train_ds.save_to_disk(os.path.join(config.paths.datasets.training_path, 'train'))
     val_ds.save_to_disk(os.path.join(config.paths.datasets.training_path, 'val'))
 
@@ -464,7 +477,7 @@ def download_and_prepare_data(
         'tokenizer': tokenizer_metadata
     }
 
-    save_json_file(os.path.join(config.paths.datasets.training_path, '.prep_state', 'state.json'), state, indent=2)
+    save_json_file(state_path, state, indent=2)
 
 def prepare_instruct_dataset(
     *,
