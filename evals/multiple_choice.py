@@ -1,20 +1,30 @@
-import json
 import torch
 import torch.nn.functional as F
 
 from engine.distributed import load_jsonl_file_and_scatter
+from evals.tasks import EvalTask
+from datasets_preparation.evals.prepare_hellaswag_dataset import encode_hellaswag
+from datasets_preparation.evals.prepare_winogrande_dataset import encode_winogrande
+from datasets_preparation.evals.prepare_arc_challenge_dataset import encode_arc_challenge
 
+
+MULTIPLE_CHOICE_ENCODERS = {
+    EvalTask.HELLASWAG: encode_hellaswag,
+    EvalTask.WINOGRANDE: encode_winogrande,
+    EvalTask.ARC_CHALLENGE: encode_arc_challenge
+}
 
 def load_multiple_choice_eval_file(
     *,
     filepath,
     ddp,
     is_master_process,
-    pad_token_id,
+    tokenizer,
+    task: EvalTask,
     size=None
 ):
-    def prepare_line_fn(line):
-        example = json.loads(line)
+    def prepare_line_fn(example):
+        example = MULTIPLE_CHOICE_ENCODERS[task](tokenizer, example)
         tokens = torch.tensor(example['tokens'], dtype=torch.long)
         scoring_mask = torch.tensor(example['mask'], dtype=torch.long)
         label_index = int(example['label_index'])
@@ -30,7 +40,7 @@ def load_multiple_choice_eval_file(
         }
 
     def prepare_dummy_line_fn():
-        tokens = torch.full((1, 2), pad_token_id, dtype=torch.long)
+        tokens = torch.full((1, 2), tokenizer.pad_id, dtype=torch.long)
         return {
             'tokens': tokens,
             'mask': torch.zeros_like(tokens),

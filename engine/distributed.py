@@ -1,4 +1,5 @@
 import os
+import json
 import torch
 import torch.distributed as dist
 
@@ -87,9 +88,11 @@ def load_jsonl_file_and_scatter(
     if is_master_process:
         # master builds the shards
         with open(filepath, 'r', encoding='utf-8') as f:
-            data = [prepare_line_fn(line) for line in f if line.strip()]
+            data = [json.loads(line) for line in f if line.strip()]
             if size is not None:
                 data = data[:size]
+
+        data = [prepare_line_fn(line) for line in data]
 
         if ensure_at_least_one_per_rank:
             shard_size = max(1, (len(data) + world_size - 1) // world_size)

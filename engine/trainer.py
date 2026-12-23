@@ -89,6 +89,7 @@ from metrics.step import (
 )
 from metrics.model_specific import collect_model_specific_metrics
 from inference.generation import generate_and_decode
+from evals.tasks import EvalTask
 from evals.multiple_choice import (
     load_multiple_choice_eval_file,
     estimate_best_candidate_index_from_logits
@@ -464,7 +465,8 @@ class Trainer:
             filepath=f'{self.config.paths.evals.hellaswag_path}/{self.config.paths.evals.data_filename}',
             ddp=self.distributed_ctx.ddp,
             is_master_process=self.distributed_ctx.is_master_process,
-            pad_token_id=self.tokenizer.pad_id,
+            tokenizer=self.tokenizer,
+            task=EvalTask.HELLASWAG,
             size=self.config.evals.hellaswag.number_of_examples
         )
 
@@ -475,7 +477,8 @@ class Trainer:
             filepath=f'{self.config.paths.evals.winogrande_path}/{self.config.paths.evals.data_filename}',
             ddp=self.distributed_ctx.ddp,
             is_master_process=self.distributed_ctx.is_master_process,
-            pad_token_id=self.tokenizer.pad_id,
+            tokenizer=self.tokenizer,
+            task=EvalTask.WINOGRANDE,
             size=self.config.evals.winogrande.number_of_examples
         )
 
@@ -486,7 +489,8 @@ class Trainer:
             filepath=f'{self.config.paths.evals.arc_challenge_path}/{self.config.paths.evals.data_filename}',
             ddp=self.distributed_ctx.ddp,
             is_master_process=self.distributed_ctx.is_master_process,
-            pad_token_id=self.tokenizer.pad_id,
+            tokenizer=self.tokenizer,
+            task=EvalTask.ARC_CHALLENGE,
             size=self.config.evals.arc_challenge.number_of_examples
         )
 

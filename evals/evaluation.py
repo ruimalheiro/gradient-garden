@@ -4,7 +4,6 @@ from collections.abc import Callable
 from inference.generation import generate_and_decode
 from inference.runtime import InferenceRuntime
 from config import GlobalConfig
-from enum import Enum
 from evals.multiple_choice import (
     load_multiple_choice_eval_file,
     estimate_best_candidate_index_from_logits
@@ -17,15 +16,9 @@ from evals.custom_sft_smoke.custom_sft_smoke import (
     load_custom_sft_smoke_eval_file,
     score_custom_sft_smoke_example
 )
+from evals.tasks import EvalTask
 from tqdm.auto import tqdm
 
-
-class EvalTask(str, Enum):
-    HELLASWAG = 'hellaswag'
-    WINOGRANDE = 'winogrande'
-    ARC_CHALLENGE = 'arc_challenge'
-    IFEVAL_NO_EXTERNAL = 'ifeval_no_external'
-    CUSTOM_SFT_SMOKE = 'custom_sft_smoke'
 
 def evaluate_hellaswag(
     inference_runtime: InferenceRuntime,
@@ -103,7 +96,8 @@ def evaluate_multiple_choice_task(
         filepath=filepath,
         ddp=False,
         is_master_process=True,
-        pad_token_id=tokenizer.pad_id,
+        tokenizer=tokenizer,
+        task=task,
         size=size
     )
 
