@@ -1,5 +1,3 @@
-import json
-
 from evals.custom_sft_smoke.checkers import CHECKERS
 from engine.distributed import load_jsonl_file_and_scatter
 from evals.instruction_list import score_instruction_list_example

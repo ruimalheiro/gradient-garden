@@ -1,9 +1,9 @@
-import json
 import torch
 
 from pathlib import Path
 from tqdm.auto import tqdm
 from datasets import load_dataset
+from utils import save_jsonl_file
 from logger import logger
 
 
@@ -14,22 +14,17 @@ def prepare_arc_challenge_dataset(*, config, num_proc):
     data_cache_dir.mkdir(parents=True, exist_ok=True)
     data_filename = data_cache_dir / config.paths.evals.data_filename
 
-    if not data_filename.exists():
-        ds = load_dataset(
-            'allenai/ai2_arc',
-            name='ARC-Challenge',
-            split='validation',
-            num_proc=num_proc,
-            token=config.third_party.hf_token
-        )
+    ds = load_dataset(
+        'allenai/ai2_arc',
+        name='ARC-Challenge',
+        split='validation',
+        num_proc=num_proc,
+        token=config.third_party.hf_token
+    )
 
-        with open(data_filename, 'w', encoding='utf-8') as file:
-            for example in tqdm(ds, desc='Preparing raw ARC-Challenge eval dataset'):
-                json.dump(example, file, ensure_ascii=False)
-                file.write('\n')
-        logger.info(f'ARC-Challenge raw dataset preparation completed and stored at: {data_filename}')
-    else:
-        logger.info(f'ARC-Challenge raw dataset preparation file already exists: {data_filename}')
+    save_jsonl_file(data_filename, tqdm(ds, desc='Preparing raw ARC-Challenge eval dataset'))
+
+    logger.info(f'ARC-Challenge raw dataset preparation completed and stored at: {data_filename}')
 
 def encode_arc_challenge(tokenizer, example):
     """

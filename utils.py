@@ -96,9 +96,12 @@ def save_json_file(file_path, data, indent=None, *, default=None):
         file.write(content.encode('utf-8'))
 
 def save_jsonl_file(file_path, items):
-    with open(file_path, 'w', encoding='utf-8') as file:
+    file_path = Path(file_path)
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with atomic_file_writer(file_path) as file:
         for item in items:
-            file.write(json.dumps(item, ensure_ascii=False) + '\n')
+            file.write((json.dumps(item, ensure_ascii=False) + '\n').encode('utf-8'))
 
 def set_seed(seed: int, *, deterministic: bool = False):
     random.seed(seed)
