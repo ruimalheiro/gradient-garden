@@ -31,7 +31,7 @@ def prepare_winogrande_dataset(*, config, num_proc):
     else:
         logger.info(f'WinoGrande raw dataset preparation file already exists: {data_filename}')
 
-def encode_winogrande(example):
+def encode_winogrande(tokenizer, example):
     """
     Sample example:
     {

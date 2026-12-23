@@ -31,7 +31,7 @@ def prepare_arc_challenge_dataset(*, config, num_proc):
     else:
         logger.info(f'ARC-Challenge raw dataset preparation file already exists: {data_filename}')
 
-def encode_arc_challenge(example):
+def encode_arc_challenge(tokenizer, example):
     """
     Sample example:
     {
